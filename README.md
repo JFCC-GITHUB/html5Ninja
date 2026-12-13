@@ -39,7 +39,7 @@ godot --headless --path godot_project --export-release "Linux" ../dist/linux/Shu
 godot --headless --path godot_project --export-release "Windows Desktop" ../dist/windows/ShurikenHero.exe
 ```
 
-推送到 `main` 時 CI 會匯出三個平台；推送 `v*` 標籤時會另外建立 GitHub Release 並附上三個 zip。
+推送到 `main` 時 CI 會匯出三個平台；推送 `v*` 標籤，或在 Actions 頁手動執行 Build（填入 tag，如 `v2.2.0`）時，會另外建立 GitHub Release 並附上三個 zip。
 
 ## 🔤 字型
 
