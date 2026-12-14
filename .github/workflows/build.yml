@@ -1,4 +1,13 @@
 name: Build
+# Every pull request and every push to main exports web, Windows and Linux (the job fails if the project does not build).
+#
+# A release (tag + GitHub Release with the three zips + the web game on GitHub Pages) is made, with nobody pushing a tag:
+#  1. When a change to config/version in godot_project/project.godot is merged to main (the normal way: Claude Code
+#     bumps the version in a pull request and merges it). If tag v<version> already exists, nothing is published.
+#  2. With "Run workflow" on main: releases the tag typed in, or v<config/version> when left empty.
+#  3. When a tag v* is pushed by hand.
+# GitHub Pages serves the web files committed at the root of main, so the release job also commits the freshly
+# exported web build there and asks Pages to rebuild.
 on:
   pull_request:
   push:
@@ -7,16 +16,50 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to create at the selected commit (run this from main)
-        default: v2.2.0
+        description: Release tag to create at the selected commit, like v2.3.0 (leave empty to use config/version; run this from main)
+        default: ""
 env:
   GODOT_VERSION: "4.7-stable" # keep in sync with config/features in godot_project/project.godot
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   export:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      publish: ${{ steps.plan.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
+      - name: Decide whether this run makes a release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' godot_project/project.godot | head -1)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag=$GITHUB_REF_NAME
+          elif [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            tag=${INPUT_TAG:-v$version}
+          else
+            tag=""
+          fi
+          publish=false
+          if [ -n "$tag" ] && [ "$tag" != v ]; then
+            [[ "$tag" =~ ^v[0-9] ]] || { echo "::error::tag must look like v1.2.3, got '$tag'"; exit 1; }
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              publish=true
+            elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+              echo "::notice::$tag already exists, so nothing is published. Bump config/version to release."
+            else
+              publish=true
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "version=$version tag=$tag publish=$publish"
       - name: Install Godot and export templates
         run: |
           base=https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}
@@ -45,22 +88,39 @@ jobs:
           name: builds
           path: release/*.zip
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: needs.export.outputs.publish == 'true'
     needs: export
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.export.outputs.tag }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: builds
           path: release
       - name: Create GitHub Release with the three builds
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }} # this job has no checkout, so gh cannot infer the repo
-          TAG: ${{ inputs.tag || github.ref_name }}
+        # --target only matters when the tag does not exist yet: it creates the tag at this commit
+        run: gh release create "$TAG" release/*.zip --title "$TAG" --generate-notes --target "$GITHUB_SHA"
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site
+      - name: Put the new web build on GitHub Pages
         run: |
-          [[ "$TAG" =~ ^v[0-9] ]] || { echo "tag must look like v1.2.3"; exit 1; }
-          # --target only matters for a manual run: it creates the tag at this commit
-          gh release create "$TAG" release/*.zip --title "$TAG" --generate-notes --target "$GITHUB_SHA"
+          cd site
+          unzip -q -o ../release/ShurikenHero-web.zip
+          git add -A -- 'index.*'
+          if git diff --cached --quiet; then
+            echo "web files on main already match $TAG"
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Deploy web build $TAG"
+            git push origin HEAD:main
+          fi
+          # a push made with GITHUB_TOKEN may not start a Pages build by itself, so ask for one
+          gh api -X POST "repos/$GH_REPO/pages/builds" --silent || echo "::warning::could not request a Pages build"
