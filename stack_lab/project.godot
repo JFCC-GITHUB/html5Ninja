@@ -1,0 +1,22 @@
+; Phase-0 sprite-stacking lab. Separate from the game: nothing here is loaded by godot_project/.
+config_version=5
+
+[application]
+
+config/name="Stack Lab"
+run/main_scene="res://scenes/Lab.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=390
+window/size/viewport_height=844
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+rendering_method="gl_compatibility"
+rendering_method.mobile="gl_compatibility"
