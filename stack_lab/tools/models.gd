@@ -3,10 +3,11 @@
 extends RefCounted
 
 const StackModel := preload("res://scripts/StackModel.gd")
-const NAMES := ["ninja", "normal", "fast", "tank", "shadow", "boss", "shuriken", "tower"]
+const NAMES := ["ninja", "normal", "fast", "tank", "shadow", "boss", "shuriken", "tower", "bamboo", "sakura", "pine", "lantern", "torii", "rock"]
+const PROPS := ["bamboo", "sakura", "pine", "lantern", "torii", "rock"] # scenery never turns, so it gets few angles
 
 static func poses(name: String) -> Array:
-	return [0] if name in ["shuriken", "tower"] else [0, 1, -1]
+	return [0] if name in ["shuriken", "tower", "sakura", "pine", "lantern", "torii", "rock"] else [0, 1, -1]
 
 static func build(name: String, pose: int) -> StackModel:
 	match name:
@@ -17,7 +18,13 @@ static func build(name: String, pose: int) -> StackModel:
 		"shadow": return _shadow(pose)
 		"boss": return _boss(pose)
 		"shuriken": return _shuriken()
-		_: return _tower()
+		"tower": return _tower()
+		"bamboo": return _bamboo(pose)
+		"sakura": return _sakura()
+		"pine": return _pine()
+		"lantern": return _lantern()
+		"torii": return _torii()
+		_: return _rock()
 
 static func _model(w: int, l: int, h: int, colors: Array) -> StackModel:
 	var m := StackModel.new(w, l, h)
@@ -174,4 +181,86 @@ static func _tower() -> StackModel:
 					m.put(tx * e, ty * e, z + s, 6)
 		z += steps
 	m.box(0, 0, 0, 0, z, m.h - 1, 6)
+	return m
+
+# --- scenery -----------------------------------------------------------------
+
+static func _hash(a: int, b: int, c: int) -> float:
+	return fposmod(sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453, 1.0)
+
+# A lump of leaves: a flattened ball with a rough edge, mixing two colours.
+static func _leaves(m: StackModel, cx: int, cy: int, cz: int, r: float, rz: float, c1: int, c2: int) -> void:
+	for x in range(floori(-r), ceili(r) + 1):
+		for y in range(floori(-r), ceili(r) + 1):
+			for z in range(floori(-rz), ceili(rz) + 1):
+				var d := (x * x + y * y) / (r * r) + z * z / (rz * rz)
+				if d + _hash(x + cx, y + cy, z + cz) * 0.35 < 1.1:
+					m.put(cx + x, cy + y, cz + z, c2 if _hash(x + cx, (z + cz) / 2, y + cy) > 0.72 else c1)
+
+# pose sways the tops to the left / right.
+static func _bamboo(pose: int) -> StackModel:
+	var m := _model(23, 17, 54, ["5f9a3f", "a9c95a", "3f7a3a", "6fae48"])
+	for s: Array in [[-6, -3, 44], [-2, 3, 51], [3, -4, 48], [6, 2, 40], [0, -1, 36]]:
+		var top: int = s[2]
+		for z in top:
+			var x: int = s[0] + roundi(pose * 2.0 * z * z / (54.0 * 54.0))
+			m.box(x, x + 1, s[1], s[1] + 1, z, z, 2 if z % 8 == 7 else 1)
+			if z > top * 0.45 and z % 5 == 0: # leaf sprays
+				var side := 1 if (z / 5) % 2 == 0 else -1
+				for t in 5:
+					m.box(x + side * t, x + side * t, s[1] - 1, s[1] + 1, z + 1 - t / 2, z + 2 - t / 2, 3 if t % 2 == 0 else 4)
+		_leaves(m, s[0] + roundi(pose * 2.0), s[1], top - 1, 3.0, 3.0, 4, 3)
+	return m
+
+static func _sakura() -> StackModel:
+	var m := _model(35, 29, 44, ["5a3a34", "f2a0bf", "ffd0de", "d9779f"])
+	m.box(-1, 1, -1, 1, 0, 20, 1)
+	for t in 9:
+		m.box(2 + t / 2, 3 + t / 2, 0, 1, 14 + t, 15 + t, 1)
+		m.box(-3 - t / 2, -2 - t / 2, 0, 1, 12 + t, 13 + t, 1)
+	_leaves(m, -8, 0, 26, 8.5, 6.0, 2, 4)
+	_leaves(m, 8, 1, 28, 8.5, 6.0, 2, 4)
+	_leaves(m, 0, -3, 34, 10.0, 7.0, 2, 3)
+	_leaves(m, 1, 6, 25, 7.0, 5.0, 2, 3)
+	return m
+
+static func _pine() -> StackModel:
+	var m := _model(27, 25, 52, ["4d3630", "2f5a4a", "3f7558"])
+	m.box(-1, 1, -1, 1, 0, 46, 1)
+	for p: Array in [[-3, 1, 15, 9.0], [3, -1, 24, 8.5], [-2, 0, 33, 7.0], [1, 0, 41, 5.0], [0, 0, 47, 3.0]]:
+		_leaves(m, p[0], p[1], p[2], p[3], 3.0, 2, 3)
+	return m
+
+static func _lantern() -> StackModel:
+	var m := _model(11, 11, 24, ["8d8a9c", "6c687e", "ffd98a", "ffb347"])
+	m.box(-4, 4, -4, 4, 0, 2, 2)
+	m.box(-1, 1, -1, 1, 3, 10, 1)
+	m.box(-3, 3, -3, 3, 11, 12, 2)
+	m.box(-3, 3, -3, 3, 13, 17, 1)
+	m.box(-2, 2, -3, 3, 13, 16, 3)          # the lit window, open on all four sides
+	m.box(-3, 3, -2, 2, 13, 16, 3)
+	m.box(-5, 5, -5, 5, 18, 18, 2)
+	m.box(-4, 4, -4, 4, 19, 19, 1)
+	m.box(-2, 2, -2, 2, 20, 21, 1)
+	m.box(0, 0, 0, 0, 22, 23, 2)
+	return m
+
+static func _torii() -> StackModel:
+	var m := _model(47, 9, 44, ["d8402c", "1d1a28", "a82c22", "f2c230"])
+	for s: int in [-1, 1]:
+		m.box(s * 14, s * 17, -1, 2, 0, 36, 1)
+		m.box(s * 13, s * 18, -2, 3, 0, 4, 2)
+	m.box(-19, 19, -1, 1, 26, 29, 1)        # lower beam
+	m.box(-1, 1, 0, 2, 29, 36, 4)           # name plate
+	m.box(-21, 21, -2, 2, 36, 38, 1)
+	for x in range(-23, 24):                # black top beam, curving up at the ends
+		var up := maxi(0, (absi(x) - 14) / 4)
+		m.box(x, x, -3, 3, 39 + up, 41 + up, 2)
+	return m
+
+static func _rock() -> StackModel:
+	var m := _model(17, 13, 9, ["7d7a8e", "5d7a4a"])
+	_leaves(m, -2, 0, 1, 6.0, 6.0, 1, 1)
+	_leaves(m, 4, 1, 0, 4.0, 4.0, 1, 1)
+	_leaves(m, -2, -1, 6, 4.0, 1.5, 2, 1)   # moss
 	return m

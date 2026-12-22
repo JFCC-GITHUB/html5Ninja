@@ -2,9 +2,10 @@
 
 Test bed for the sprite-stacking look, published at <https://jfcc-github.github.io/html5Ninja/lab/>. It is **not** part of the game: `godot_project/` loads nothing from here.
 
-- `tools/models.gd`: every phase-1 character as code (ninja 15×11×30, five enemies, shuriken, tower). Colours follow the 2D art.
-- `tools/bake.gd` + `scripts/StackModel.gd`: run at build time. Each model is baked into 48 rotations seen from 40° above, with standing and two walking poses, into `art/<name>.png`. Nothing is baked on the phone.
-- `scripts/Lab.gd`: the page. `LANE` plays a mock of the game's lane, `NEXT` changes model, `BREAK` shows the death effect (the slices fly apart), `BENCH` measures fps with 1/25/100/250/500 mixed characters.
+- `tools/models.gd`: every model as code: the cast (ninja 15×11×30, five enemies, shuriken, tower) in the 2D art's colours, and the scenery (bamboo, sakura, pine, lantern, torii, rock).
+- `tools/bake.gd` + `scripts/StackModel.gd`: run at build time. The cast is baked into 48 rotations seen from 40° above with standing and walking poses, scenery into 8, all into `art/<name>.png`. `tools/backdrop.gd` writes the flat parts (mountains, sun, moon, clouds, ground) as `art/bg_*.png`. Nothing is baked on the phone.
+- `scripts/StackSet.gd` (draws a model) and `scripts/StackScene.gd` (draws the scene from the view size and ground line, portrait or landscape) know nothing about the lab: they are what moves into the game.
+- `scripts/Lab.gd`: the page. `LANE` plays a mock of the game's lane, `SHOW`/`NEXT` look at one model, `MOON` toggles the boss sky, `BREAK` shows the death effect, `BENCH` measures fps with 1/25/100/250/500 mixed characters on top of the scene.
 
 Build: `./stack_lab/build.sh` (Godot 4.7, same as the game) re-bakes `art/` and writes `lab/stack.pck`. `lab/index.html` loads the main game's engine (`../index.js`, `../index.wasm`); if the game's engine is upgraded, rebuild the pck with the same Godot version.
 

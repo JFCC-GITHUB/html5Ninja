@@ -1,26 +1,29 @@
-# Phase-1 lab: the stacked cast, drawn from atlases baked at build time (tools/bake.gd).
-# SHOW = one model up close, LANE = a self-playing mock of the game's lane, BENCH = fps test.
+# Phase-2 lab: the stacked cast in the stacked scene, all drawn from atlases baked at build time (tools/bake.gd).
+# LANE = a self-playing mock of the game's lane, SHOW = one model up close, BENCH = fps test on top of the scene.
 extends Node2D
+
+const StackSet := preload("res://scripts/StackSet.gd")
+const StackScene := preload("res://scripts/StackScene.gd")
 
 const BENCH_COUNTS := [1, 25, 100, 250, 500]
 const BENCH_SECS := 3.0
-const CAST := ["ninja", "normal", "fast", "tank", "shadow", "boss", "tower", "shuriken"]
-const FOES := ["normal", "fast", "tank", "shadow", "boss"]
+const CAST := ["ninja", "normal", "fast", "tank", "shadow", "boss", "tower", "shuriken", "bamboo", "sakura", "pine", "lantern", "torii", "rock"]
+const FOES := ["normal", "fast", "normal", "tank", "shadow", "fast", "normal", "shadow", "tank", "normal", "fast", "boss"]
 const SPEED := {"normal": 45.0, "fast": 85.0, "tank": 28.0, "shadow": 55.0, "boss": 22.0}
 const HP := {"normal": 1, "fast": 1, "tank": 3, "shadow": 1, "boss": 5}
-const LANE_Y := 520.0
+const PLAYFIELD_RATIO := 0.62 # same as the game
 const RIGHT := -PI / 4.0 # facing along the lane, turned a little to the viewer so the face shows
 const LEFT := PI / 4.0
 
-var meta: Dictionary
-var atlas := {}
-var slices := {}
-var angles := 0
-var sin_e := 0.0
-var cos_e := 0.0
+var stacks: StackSet
+var scene: StackScene
+var moon := 0.0
+var force_moon := false
+var mid_x := 195.0
+var lane_y := 520.0
 var load_ms := 0
 
-var lane := false
+var lane := true
 var pick := 0
 var auto_turn := true
 var turn := 0.0
@@ -50,13 +53,8 @@ var btn_bench: Button
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
-	meta = (load("res://art/stacks.json") as JSON).data
-	angles = int(meta.angles)
-	sin_e = sin(deg_to_rad(meta.elev))
-	cos_e = cos(deg_to_rad(meta.elev))
-	for n: String in CAST:
-		atlas[n] = load("res://art/%s.png" % n)
-		slices[n] = load("res://art/%s_slices.png" % n)
+	stacks = StackSet.new()
+	scene = StackScene.new(stacks)
 	load_ms = Time.get_ticks_msec() - t0
 	_build_ui()
 
@@ -71,17 +69,22 @@ func _build_ui() -> void:
 	res_label.position = Vector2(8, 74)
 	res_label.add_theme_font_size_override("font_size", 14)
 	layer.add_child(res_label)
+	for lb: Label in [hud, res_label]:
+		lb.add_theme_constant_override("outline_size", 6)
+		lb.add_theme_color_override("font_outline_color", Color("140f33"))
 	var row := HBoxContainer.new()
-	row.position = Vector2(6, 784)
-	row.size = Vector2(378, 50)
+	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	row.offset_left = 6
+	row.offset_right = -6
+	row.offset_top = -60
+	row.offset_bottom = -10
 	row.add_theme_constant_override("separation", 4)
 	layer.add_child(row)
 	btn_mode = _btn(row, func(): lane = not lane)
-	_btn(row, func(): pick = (pick + 1) % CAST.size()).text = "NEXT"
+	_btn(row, func(): lane = false; pick = (pick + 1) % CAST.size()).text = "NEXT"
 	btn_auto = _btn(row, func(): auto_turn = not auto_turn)
-	_btn(row, func(): auto_turn = false; turn -= TAU / angles).text = "<"
-	_btn(row, func(): auto_turn = false; turn += TAU / angles).text = ">"
-	_btn(row, func(): if not lane: _die(CAST[pick], Vector2(195, 600), 5 if CAST[pick] == "tower" else 7, turn)).text = "BREAK"
+	_btn(row, func(): force_moon = not force_moon).text = "MOON"
+	_btn(row, func(): if not lane and stacks.slices.has(CAST[pick]): _die(CAST[pick], _show_pos(), _show_scale(), turn)).text = "BREAK"
 	btn_bench = _btn(row, _start_bench)
 
 func _btn(parent: Control, cb: Callable) -> Button:
@@ -107,6 +110,12 @@ func _begin_step() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	var size := get_viewport_rect().size
+	mid_x = size.x / 2.0
+	lane_y = roundf(size.y * PLAYFIELD_RATIO)
+	scene.layout(size, lane_y)
+	var boss := lane and not benching and foes.any(func(f): return f.kind == "boss")
+	moon = move_toward(moon, 1.0 if force_moon or boss else 0.0, delta * 0.7)
 	if auto_turn or benching:
 		turn += delta * 1.2
 	if benching:
@@ -119,9 +128,9 @@ func _process(delta: float) -> void:
 	btn_mode.text = "SHOW" if lane else "LANE"
 	btn_auto.text = "STOP" if auto_turn else "SPIN"
 	btn_bench.text = "..." if benching else "BENCH"
-	var m: Dictionary = meta.models[CAST[pick]]
-	hud.text = "PHASE 1 | %d fps | %d angles | %d deg | load %d ms\n%s | %s\n%s" % [
-		Engine.get_frames_per_second(), angles, int(meta.elev), load_ms, OS.get_name(), RenderingServer.get_video_adapter_name(),
+	var m: Dictionary = stacks.models[CAST[pick]]
+	hud.text = "PHASE 2 | %d fps | %dx%d | load %d ms\n%s | %s\n%s" % [
+		Engine.get_frames_per_second(), int(size.x), int(size.y), load_ms, OS.get_name(), RenderingServer.get_video_adapter_name(),
 		"mixed cast x%d" % BENCH_COUNTS[bench_step] if benching else ("lane demo" if lane else "%s  %dx%dx%d" % [CAST[pick], m.w, m.l, m.h])]
 	res_label.text = "\n".join(results)
 	queue_redraw()
@@ -147,19 +156,19 @@ func _lane_tick(delta: float) -> void:
 		spawn_in = 1.1
 		var side := 1 if spawned % 2 == 0 else -1
 		var kind: String = FOES[spawned % FOES.size()]
-		foes.append({"kind": kind, "x": 195.0 - side * 240.0, "side": side, "hp": HP[kind], "flash": 0.0})
+		foes.append({"kind": kind, "x": mid_x - side * (mid_x + 40.0), "side": side, "hp": HP[kind], "flash": 0.0})
 		spawned += 1
 	var near: Dictionary = {}
 	for f in foes:
 		f.x += f.side * SPEED[f.kind] * delta
 		f.flash -= delta
-		if absf(f.x - 195.0) < 130.0 and (near.is_empty() or absf(f.x - 195.0) < absf(near.x - 195.0)):
+		if absf(f.x - mid_x) < 150.0 and (near.is_empty() or absf(f.x - mid_x) < absf(near.x - mid_x)):
 			near = f
 	if not near.is_empty():
-		hero_ang = move_toward(hero_ang, RIGHT if near.x > 195.0 else LEFT, delta * 12.0)
+		hero_ang = move_toward(hero_ang, RIGHT if near.x > mid_x else LEFT, delta * 12.0)
 		if throw_in <= 0.0:
 			throw_in = 0.3
-			stars.append({"x": 195.0, "vx": 420.0 * signf(near.x - 195.0)})
+			stars.append({"x": mid_x, "vx": 420.0 * signf(near.x - mid_x)})
 	for s in stars:
 		s.x += s.vx * delta
 		for f in foes:
@@ -168,69 +177,49 @@ func _lane_tick(delta: float) -> void:
 				f.flash = 0.08
 				s.x = INF
 				if f.hp == 0:
-					_die(f.kind, Vector2(f.x, LANE_Y), 2, RIGHT if f.side > 0 else LEFT)
+					_die(f.kind, Vector2(f.x, lane_y), 2, RIGHT if f.side > 0 else LEFT)
 				break
-	foes = foes.filter(func(f): return f.hp > 0 and absf(f.x - 195.0) > 24.0)
-	stars = stars.filter(func(s): return absf(s.x - 195.0) < 260.0)
-
-func _die(kind: String, pos: Vector2, sc: int, ang: float) -> void:
-	deaths.append({"kind": kind, "pos": pos, "sc": sc, "ang": ang, "age": 0.0})
+	foes = foes.filter(func(f): return f.hp > 0 and absf(f.x - mid_x) > 24.0)
+	stars = stars.filter(func(s): return absf(s.x - mid_x) < mid_x + 60.0)
 
 func _draw() -> void:
 	var t0 := Time.get_ticks_usec()
 	_draw_scene()
 	draw_us += Time.get_ticks_usec() - t0
 
+func _show_scale() -> int:
+	return 5 if stacks.models[CAST[pick]].h > 42 else 7
+
+func _show_pos() -> Vector2:
+	return Vector2(mid_x, lane_y + 20.0)
+
 func _draw_scene() -> void:
-	var size := get_viewport_rect().size
-	draw_rect(Rect2(Vector2.ZERO, size), Color("2b2140"))
-	draw_rect(Rect2(0, 400, size.x, size.y - 400), Color("57536a"))
-	for i in 12: # stone rows, only here so the tilt reads (scenery is phase 2)
-		var y := 400.0 + i * i * 3.2
-		draw_line(Vector2(0, y), Vector2(size.x, y), Color("67637c"), 1.0)
+	scene.draw_back(self, t, moon)
 	if benching:
 		var count: int = BENCH_COUNTS[bench_step]
-		var cols := ceili(sqrt(count * 390.0 / 330.0))
+		var w := mid_x * 2.0
+		var cols := ceili(sqrt(count * w / 200.0))
 		var rows := ceili(float(count) / cols)
 		for n in count:
-			var kind: String = CAST[n % 6] # every walking character, not the tower
-			var p := Vector2(390.0 * (n % cols + 0.5) / cols, 450.0 + 320.0 * (n / cols + 0.5) / rows)
-			_draw_stack(kind, p, 3, turn + n * 0.37, _step(n))
+			var p := Vector2(w * (n % cols + 0.5) / cols, lane_y - 150.0 + 200.0 * (n / cols + 0.5) / rows)
+			stacks.draw(self, CAST[n % 6], p, 2, turn + n * 0.37, _step(n)) # the six walking characters
 	elif lane:
-		_draw_stack("tower", Vector2(195, LANE_Y - 70), 3, TAU / 12.0)
+		stacks.draw(self, "tower", Vector2(mid_x, lane_y - 44), 3, TAU / 12.0)
 		for f in foes:
-			_draw_stack(f.kind, Vector2(f.x, LANE_Y), 2, RIGHT if f.side > 0 else LEFT, _step(f.x * 0.02),
+			stacks.draw(self, f.kind, Vector2(f.x, lane_y), 2, RIGHT if f.side > 0 else LEFT, _step(f.x * 0.02),
 				Color(4, 4, 4) if f.flash > 0.0 else Color.WHITE)
-		_draw_stack("ninja", Vector2(195, LANE_Y), 2, hero_ang)
+		stacks.draw(self, "ninja", Vector2(mid_x, lane_y), 2, hero_ang)
 		for s in stars:
-			_draw_stack("shuriken", Vector2(s.x, LANE_Y - 26), 1, t * 18.0)
+			stacks.draw(self, "shuriken", Vector2(s.x, lane_y - 26), 1, t * 18.0)
 	elif deaths.is_empty():
-		_draw_stack(CAST[pick], Vector2(195, 600), 5 if CAST[pick] == "tower" else 7, turn, _step(0) if auto_turn else 0)
+		stacks.draw(self, CAST[pick], _show_pos(), _show_scale(), turn, _step(0) if auto_turn else 0)
 	for d in deaths:
-		_draw_breaking(d)
+		stacks.draw_breaking(self, d.kind, d.pos, d.sc, d.ang, d.age)
+	scene.draw_front(self, t, moon)
 
 # 0 / 1 / 0 / 2: standing, left step, standing, right step.
 func _step(offset: float) -> int:
 	return [0, 1, 0, 2][posmod(int(t * 7.0 + offset), 4)]
 
-# pos = the ground point under the model
-func _draw_stack(kind: String, pos: Vector2, sc: int, ang: float, pose := 0, tint := Color.WHITE) -> void:
-	var m: Dictionary = meta.models[kind]
-	var a := posmod(roundi(ang / TAU * angles), angles)
-	draw_texture_rect_region(atlas[kind], Rect2(pos.round() - Vector2(m.px, m.py) * sc, Vector2(m.fw, m.fh) * sc),
-		Rect2(a * m.fw, mini(pose, int(m.poses) - 1) * m.fh, m.fw, m.fh), tint)
-
-# Death: the slices come apart, each flying its own way. Slices fade by dropping out, not by blending.
-func _draw_breaking(d: Dictionary) -> void:
-	var m: Dictionary = meta.models[d.kind]
-	var sc: int = d.sc
-	for z in int(m.h):
-		var r := fposmod(sin(z * 12.9898) * 43758.5453, 1.0) # fixed per slice
-		if d.age > 0.35 + r * 0.55:
-			continue
-		var ang: float = d.ang + (r - 0.5) * 9.0 * d.age
-		var fly := Vector2((r - 0.5) * 60.0 * d.age, -(z * (cos_e + d.age * 1.6)) + 70.0 * d.age * d.age * r)
-		var o: Vector2 = d.pos + fly * sc
-		draw_set_transform_matrix(Transform2D(Vector2(cos(ang), sin_e * sin(ang)) * sc, Vector2(-sin(ang), sin_e * cos(ang)) * sc, o))
-		draw_texture_rect_region(slices[d.kind], Rect2(-m.w / 2.0, -m.l / 2.0, m.w, m.l), Rect2(z * m.w, 0, m.w, m.l))
-	draw_set_transform_matrix(Transform2D.IDENTITY)
+func _die(kind: String, pos: Vector2, sc: int, ang: float) -> void:
+	deaths.append({"kind": kind, "pos": pos, "sc": sc, "ang": ang, "age": 0.0})
