@@ -3,6 +3,11 @@
 Godot 4.7 game (`godot_project/`), exported to web, Windows and Linux by `.github/workflows/build.yml`.
 The web game on GitHub Pages is served from the `index.*` files committed at the root of `main`.
 
+## Pushing to `main` (the owner allowed this, 2026-12-22)
+
+- Small changes (docs, the test page under `lab/`) may be pushed directly to `main`.
+- Game code still goes through a pull request. Claude Code may merge it itself once CI passes.
+
 ## Releasing (the owner allowed Claude Code to merge its release PR, 2026-12-17)
 
 When the owner asks for a release, Claude Code does every step itself:
