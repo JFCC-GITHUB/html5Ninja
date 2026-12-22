@@ -18,6 +18,7 @@
 ## 🚀 執行
 
 - **線上版**：<https://jfcc-github.github.io/html5Ninja/>
+- **疊層像素測試頁**（實驗用，不是遊戲本體）：<https://jfcc-github.github.io/html5Ninja/lab/>
 - **桌面版**：到 [Releases](../../releases) 下載 `ShurikenHero-windows.zip`（Windows）或 `ShurikenHero-linux.zip`（Linux），解壓後直接執行。
 - **本機網頁版**：Godot 匯出的 WebAssembly 無法用 `file://` 開啟，請用靜態伺服器：
 
@@ -69,4 +70,3 @@ mv sub.ttf NotoSansTC-Regular.ttf
 ---
 
 Made in Taiwan 🇹🇼
-
