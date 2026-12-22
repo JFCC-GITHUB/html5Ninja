@@ -1,4 +1,4 @@
-# Every phase-1 character as code. Colours follow the 2D art in godot_project/art/.
+# Every model as code. The cast keeps the colours of the original 2D art.
 # pose: 0 standing, 1 / -1 the two halves of a walk.
 extends RefCounted
 

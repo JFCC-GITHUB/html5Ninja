@@ -10,6 +10,10 @@
 - **攻擊方式**：手裏劍自動連射、近身斬擊；升級後箭塔會自動射擊。
 - **最高分記錄**：存於 Godot `user://highscore.save`（網頁版即瀏覽器 IndexedDB）。
 
+| 箭塔防禦 | 首領出場 |
+|---|---|
+| <img src="docs/screenshots/defense.png" width="260" alt="黃昏庭院裡的忍者守著寶塔"> | <img src="docs/screenshots/boss.png" width="260" alt="夕陽落下，忍者對上首領與其他敵人"> |
+
 ## 🕹️ 操作
 
 - **電腦**：`A` / `D` 或 ⬅️ / ➡️ 移動，`J` / `Z` 斬擊，`P` / `Esc` 暫停。
@@ -42,6 +46,10 @@ godot --headless --path godot_project --export-release "Windows Desktop" ../dist
 
 推送到 `main` 時 CI 會匯出三個平台；推送 `v*` 標籤，或在 Actions 頁手動執行 Build（填入 tag，如 `v2.2.0`）時，會另外建立 GitHub Release 並附上三個 zip。
 
+## 🎨 角色與場景
+
+畫面是「疊層像素」（sprite stacking）：模型寫在 `stack_lab/tools/models.gd`，由 `./stack_lab/build.sh` 烘成圖集，並複製到 `godot_project/art/` 與 `godot_project/scripts/`（`StackSet.gd`、`StackScene.gd`）。要改外觀請改 `stack_lab/` 再重新建置，不要直接改複製過去的檔案。
+
 ## 🔤 字型
 
 `godot_project/fonts/NotoSansTC-Regular.ttf` 是只含實際用到字元的子集（約 230KB，原檔 12MB）。新增或修改介面文字後，請重新產生：
@@ -66,6 +74,7 @@ mv sub.ttf NotoSansTC-Regular.ttf
 第三方素材：
 
 - `godot_project/fonts/NotoSansTC-Regular.ttf`（Noto Sans TC 子集）依 [SIL Open Font License 1.1](https://openfontlicense.org/) 授權，原始字型版權歸其作者所有。
+- 疊層像素的畫法參考 [RayFernando1337/sprite-stack-kit](https://github.com/RayFernando1337/sprite-stack-kit)（MIT）與其致謝的 Dash（@creativedash）；程式與模型皆為本專案自行製作。
 
 ---
 

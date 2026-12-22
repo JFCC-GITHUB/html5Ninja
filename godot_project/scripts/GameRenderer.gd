@@ -1,61 +1,105 @@
 # GameRenderer.gd
-# Read-only drawing of the play field. Owns no game state: everything comes from Main (`g`).
+# Draws the play field as sprite stacks seen from 40 degrees above. Game rules live in Main (`g`);
+# this only owns what is purely visual (turning, the sky, things flying apart).
 class_name GameRenderer
 extends Node2D
 
+const StackSet := preload("res://scripts/StackSet.gd")
+const StackScene := preload("res://scripts/StackScene.gd")
+
+const RIGHT := -PI / 4.0 # facing along the lane, turned a little to the viewer so the face shows
+const LEFT := PI / 4.0
+const TOWER_ANGLE := TAU / 12.0
+const TOWER_BACK := 20.0 # the tower stands this far behind the lane, so the ninja passes in front
+# Whole-number scales chosen so each body is about as wide as its hitbox in Config.
+const PLAYER_SCALE := 3
+const TOWER_SCALE := 3
+const SHURIKEN_SCALE := 2
+const ENEMY_SCALE := {"NORMAL": 3, "FAST": 3, "TANK": 3, "SHADOW": 3, "BOSS": 4}
+const BREAK_SECS := 0.9
+const FLASH_SECS := 0.08
+
 var g # Main
+var stacks := StackSet.new()
+var scene := StackScene.new(stacks)
+var t := 0.0
+var moon := 0.0 # 0 dusk .. 1 blood moon
+var player_angle := RIGHT
+var breaking: Array[Dictionary] = []
+
+func reset() -> void:
+	breaking.clear()
+	player_angle = RIGHT
+
+func tick(delta: float) -> void:
+	scene.layout(Vector2(g.view_width, g.view_height), roundf(g.ground_y))
+	if g.state != g.GameState.PAUSED:
+		t += delta
+		var boss: bool = g.state != g.GameState.MENU and g.enemies.any(func(e): return e["type"] == "BOSS")
+		moon = move_toward(moon, 1.0 if boss else 0.0, delta * 0.7)
+		if not g.player.is_empty():
+			player_angle = move_toward(player_angle, RIGHT if g.player["facing"] == "right" else LEFT, delta * 16.0)
+		for b in breaking:
+			b.age += delta
+		breaking = breaking.filter(func(b): return b.age < BREAK_SECS)
+	queue_redraw()
+
+func break_enemy(e: Dictionary) -> void:
+	_break(e["type"].to_lower(), _feet(e), ENEMY_SCALE[e["type"]], _enemy_angle(e))
+
+func break_player() -> void:
+	_break("ninja", _feet(g.player), PLAYER_SCALE, player_angle)
+
+func break_tower() -> void:
+	_break("tower", _feet(g.tower) - Vector2(0, TOWER_BACK), TOWER_SCALE, TOWER_ANGLE)
+
+func _break(kind: String, pos: Vector2, sc: int, ang: float) -> void:
+	breaking.append({"kind": kind, "pos": pos, "sc": sc, "ang": ang, "age": 0.0})
+
+func _feet(e: Dictionary) -> Vector2:
+	return Vector2(e["x"] + e["width"] / 2.0, e["y"] + e["height"])
+
+func _enemy_angle(e: Dictionary) -> float:
+	return RIGHT if e["vx"] > 0 else LEFT
+
+# standing, left step, standing, right step
+func _walk(phase: float) -> int:
+	return [0, 1, 0, 2][posmod(int(phase), 4)]
 
 func _draw() -> void:
 	var f: Font = g.custom_font if g.custom_font else ThemeDB.fallback_font
-	draw_texture_rect(g.tex_background, Rect2(0, 0, g.view_width, g.view_height), false)
+	scene.draw_back(self, t, moon)
 	if g.state == g.GameState.MENU:
+		scene.draw_front(self, t, moon)
 		draw_rect(Rect2(0, 0, g.view_width, g.view_height), Color(0.02, 0.02, 0.06, 0.5))
 		return
 
-	if g.selected_mode == "DEFENSE" and not g.tower.is_empty():
-		draw_texture_rect(g.tex_tower, Rect2(g.tower["x"], g.tower["y"], g.tower["width"], g.tower["height"]), false)
-
-	if not g.is_player_dead_in_defense and not g.player.is_empty():
-		var p_tex = g.tex_ninja_run_r if g.player["moving"] and g.player["facing"] == "right" else (
-			g.tex_ninja_run_l if g.player["moving"] and g.player["facing"] == "left" else (
-				g.tex_ninja_idle_r if g.player["facing"] == "right" else g.tex_ninja_idle_l
-			)
-		)
-		var is_inv = (g.player["invincibleTimer"] > 0.0 and fmod(g.player["invincibleTimer"] * 10.0, 1.0) > 0.5)
-		if not is_inv:
-			draw_texture_rect(p_tex, Rect2(g.player["x"], g.player["y"], g.player["width"], g.player["height"]), false)
-
-		if g.is_sword_attacking:
-			var s_range = g._get_sword_range()
-			var p_center_x = g.player["x"] + g.player["width"] / 2.0
-			var p_center_y = g.player["y"] + g.player["height"] / 2.0
-			if g.selected_difficulty == "GOD":
-				draw_circle(Vector2(p_center_x, p_center_y), s_range, Color(1, 0.8, 0.2, 0.35))
-			else:
-				var start_a = -PI / 3.0 if g.player["facing"] == "right" else PI - PI / 3.0
-				var end_a = PI / 3.0 if g.player["facing"] == "right" else PI + PI / 3.0
-				draw_arc(Vector2(p_center_x, p_center_y), s_range, start_a, end_a, 16, Color(1, 0.85, 0.3, 0.9), 6.0)
-
+	if g.selected_mode == "DEFENSE" and not g.tower.is_empty() and g.tower["hp"] > 0:
+		stacks.draw(self, "tower", _feet(g.tower) - Vector2(0, TOWER_BACK), TOWER_SCALE, TOWER_ANGLE)
 	for e in g.enemies:
-		var side_str = "right" if e["vx"] > 0 else "left"
-		var tex = g.enemy_textures[e["type"]][side_str]
-		draw_texture_rect(tex, Rect2(e["x"], e["y"], e["width"], e["height"]), false)
-		if e["maxHp"] > 1:
-			var hp_pct = clamp(float(e["hp"]) / float(e["maxHp"]), 0.0, 1.0)
-			draw_rect(Rect2(e["x"], e["y"] - 8, e["width"], 4), Color("#000000"))
-			draw_rect(Rect2(e["x"], e["y"] - 8, e["width"] * hp_pct, 4), Color("#2ecc71"))
-
+		var flash: bool = g.game_time - e.get("hit_at", -1.0) < FLASH_SECS
+		stacks.draw(self, e["type"].to_lower(), _feet(e), ENEMY_SCALE[e["type"]], _enemy_angle(e),
+			_walk(absf(e["x"]) / (e["width"] * 0.4)), Color(4, 4, 4) if flash else Color.WHITE)
+	if not g.player.is_empty() and g.player["hp"] > 0:
+		_draw_player()
 	for s in g.shurikens:
-		draw_texture_rect(g.tex_shuriken, Rect2(s["x"], s["y"], s["size"], s["size"]), false)
-
+		stacks.draw(self, "shuriken", Vector2(s["x"], s["y"]) + Vector2.ONE * s["size"] / 2.0, SHURIKEN_SCALE, t * 18.0)
 	for a in g.tower_arrows:
 		draw_set_transform(Vector2(a["x"], a["y"]), Vector2(a["vx"], a["vy"]).angle(), Vector2.ONE)
 		draw_texture_rect(g.tex_arrow, Rect2(-18, -4.5, 36, 9), false)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_set_transform(Vector2.ZERO)
+	for b in breaking:
+		stacks.draw_breaking(self, b.kind, b.pos, b.sc, b.ang, b.age)
+	scene.draw_front(self, t, moon)
 
+	for e in g.enemies:
+		if e["maxHp"] > 1:
+			var top: float = _feet(e).y - stacks.models[e["type"].to_lower()].py * ENEMY_SCALE[e["type"]] + 8.0
+			var hp_pct = clamp(float(e["hp"]) / float(e["maxHp"]), 0.0, 1.0)
+			draw_rect(Rect2(e["x"], top, e["width"], 4), Color("#000000"))
+			draw_rect(Rect2(e["x"], top, e["width"] * hp_pct, 4), Color("#2ecc71"))
 	for p in g.particles:
 		draw_rect(Rect2(p["x"], p["y"], 4, 4), p["color"])
-
 	for ft in g.floating_texts:
 		var c = ft["color"]
 		c.a = clamp(ft["life"], 0.0, 1.0)
@@ -63,6 +107,24 @@ func _draw() -> void:
 
 	if g.state == g.GameState.PLAYING:
 		_draw_touch_controls(f)
+
+func _draw_player() -> void:
+	var inv: float = g.player["invincibleTimer"]
+	if not (inv > 0.0 and fmod(inv * 10.0, 1.0) > 0.5):
+		stacks.draw(self, "ninja", _feet(g.player), PLAYER_SCALE, player_angle, _walk(t * 10.0) if g.player["moving"] else 0)
+	if not g.is_sword_attacking:
+		return
+	# The slash lies flat in the world, so it is squashed by the camera tilt; its reach along the lane is the real range.
+	var reach: float = g._get_sword_range()
+	draw_set_transform(_feet(g.player) - Vector2(0, 34), 0.0, Vector2(1.0, stacks.sin_e))
+	if g.selected_difficulty == "GOD":
+		draw_circle(Vector2.ZERO, reach, Color(1, 0.8, 0.2, 0.35))
+	else:
+		var from := -PI / 3.0 if g.player["facing"] == "right" else PI - PI / 3.0
+		var done: float = clampf(1.0 - g.sword_attack_timer / (Config.PLAYER["SWORD_DURATION_MS"] / 1000.0) + 0.35, 0.0, 1.0)
+		draw_arc(Vector2.ZERO, reach - 4.0, from, from + done * TAU / 3.0, 20, Color(1, 0.75, 0.25, 0.9), 8.0)
+		draw_arc(Vector2.ZERO, reach - 12.0, from, from + done * TAU / 3.0, 20, Color(1, 0.95, 0.7, 0.55), 8.0)
+	draw_set_transform(Vector2.ZERO)
 
 func _draw_touch_controls(f: Font):
 	var u = Config.UI_TEXT[g.current_lang]
