@@ -1,11 +1,13 @@
-# Stack Lab (phase 0)
+# Stack Lab
 
-A throw-away test bed for the sprite-stacking idea; it is **not** part of the game (`godot_project/` does not load anything from here).
+Test bed for the sprite-stacking look, published at <https://jfcc-github.github.io/html5Ninja/lab/>. It is **not** part of the game: `godot_project/` loads nothing from here.
 
-- One ninja built as a 13×9×24 stack (`scripts/NinjaModel.gd`), baked at startup into 32 rotations seen from 30/40/50° above (`scripts/StackModel.gd`, ~170 ms in wasm).
-- `BAKED` draws one atlas region per object; `LIVE` draws all 24 slices rotated every frame (cost comparison only: at the 1:1 pixel scale it looks gappy at 40°, a real version would draw into a low-res viewport).
-- `BENCH` runs 1/25/100/250/500 objects for 3 s each in both modes and prints fps, worst frame and the script-side `_draw` time on screen and in the browser console.
+- `tools/models.gd`: every phase-1 character as code (ninja 15×11×30, five enemies, shuriken, tower). Colours follow the 2D art.
+- `tools/bake.gd` + `scripts/StackModel.gd`: run at build time. Each model is baked into 48 rotations seen from 40° above, with standing and two walking poses, into `art/<name>.png`. Nothing is baked on the phone.
+- `scripts/Lab.gd`: the page. `LANE` plays a mock of the game's lane, `NEXT` changes model, `BREAK` shows the death effect (the slices fly apart), `BENCH` measures fps with 1/25/100/250/500 mixed characters.
 
-Build: `./stack_lab/build.sh` (Godot 4.7, same as the game) writes `lab/stack.pck`. `lab/index.html` loads the main game's engine (`../index.js`, `../index.wasm`), so the lab adds ~13 KB. If the game's engine is ever upgraded, rebuild the pck with the same Godot version.
+Build: `./stack_lab/build.sh` (Godot 4.7, same as the game) re-bakes `art/` and writes `lab/stack.pck`. `lab/index.html` loads the main game's engine (`../index.js`, `../index.wasm`); if the game's engine is upgraded, rebuild the pck with the same Godot version.
+
+Phase 0 result (iPhone Safari, 2026-12-22, one 24-slice ninja): baked atlases held 60 fps with 500 objects; drawing every slice live dropped to 55, so only the baked way was kept.
 
 Technique after [RayFernando1337/sprite-stack-kit](https://github.com/RayFernando1337/sprite-stack-kit) (MIT, which credits Dash, @creativedash); this is an independent GDScript implementation and copies none of its code.
