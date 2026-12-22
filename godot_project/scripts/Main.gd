@@ -43,18 +43,10 @@ var particles: Array = []
 var floating_texts: Array = []
 
 # Textures
-var tex_ninja_idle_r: Texture2D
-var tex_ninja_idle_l: Texture2D
-var tex_ninja_run_r: Texture2D
-var tex_ninja_run_l: Texture2D
 var tex_heart_filled: Texture2D
 var tex_heart_empty: Texture2D
-var tex_shuriken: Texture2D
-var tex_tower: Texture2D
 var tex_arrow: Texture2D
-var enemy_textures: Dictionary = {}
 var custom_font: FontFile
-var tex_background: Texture2D
 
 # Portrait layout (set in _update_layout_for_viewport)
 const PLAYFIELD_RATIO := 0.62
@@ -126,8 +118,8 @@ func _ready():
 	_set_state(GameState.MENU)
 
 func _apply_menu_box_styling():
-	title_ninja_left.texture = tex_ninja_idle_r
-	title_ninja_right.texture = tex_ninja_idle_l
+	title_ninja_left.texture = renderer.stacks.icon("ninja", GameRenderer.RIGHT)
+	title_ninja_right.texture = renderer.stacks.icon("ninja", GameRenderer.LEFT)
 
 	# Transparent menu backdrop so the dusk background shows through
 	menu_screen.color = Color(0, 0, 0, 0)
@@ -304,19 +296,9 @@ func _apply_font_scaling_recursively(node: Node, scale_mult: float):
 		_apply_font_scaling_recursively(child, scale_mult)
 
 func _generate_textures():
-	tex_background = load("res://art/background.png")
-	tex_ninja_idle_r = load("res://art/ninja_idle_r.png")
-	tex_ninja_idle_l = load("res://art/ninja_idle_l.png")
-	tex_ninja_run_r = load("res://art/ninja_run_r.png")
-	tex_ninja_run_l = load("res://art/ninja_run_l.png")
 	tex_heart_filled = load("res://art/heart_full.png")
 	tex_heart_empty = load("res://art/heart_empty.png")
-	tex_shuriken = load("res://art/shuriken.png")
-	tex_tower = load("res://art/tower.png")
 	tex_arrow = load("res://art/tower_arrow.png")
-	for k in Config.ENEMY_TYPES.keys():
-		var base = "res://art/enemy_%s_" % k.to_lower()
-		enemy_textures[k] = {"right": load(base + "r.png"), "left": load(base + "l.png")}
 
 func _load_high_score():
 	high_score = 0
@@ -445,7 +427,7 @@ func _select_difficulty(d: String):
 
 func _update_button_states():
 	# Mode cards: icon + filled tile when active
-	for pair in [[btn_classic, "CLASSIC", tex_shuriken], [btn_defense, "DEFENSE", tex_tower]]:
+	for pair in [[btn_classic, "CLASSIC", renderer.stacks.icon("shuriken", 0.0)], [btn_defense, "DEFENSE", renderer.stacks.icon("tower", GameRenderer.TOWER_ANGLE)]]:
 		var btn: Button = pair[0]
 		var act = (selected_mode == pair[1])
 		var sb = UIStyle.box(Color("#e67e22") if act else Color("#2b2140"), Color("#ffd27a") if act else Color("#6c5a8a"), 12, 3 if act else 2)
@@ -523,6 +505,7 @@ func start_game():
 	enemies.clear()
 	particles.clear()
 	floating_texts.clear()
+	renderer.reset()
 
 
 	player = {
@@ -622,7 +605,7 @@ func _unhandled_input(event):
 func _process(delta):
 	if state == GameState.PLAYING:
 		_update_game(delta)
-	renderer.queue_redraw()
+	renderer.tick(delta)
 
 func _update_game(delta: float):
 	delta = min(delta, 0.05)
@@ -734,6 +717,7 @@ func _update_game(delta: float):
 				e["slashed"] = true
 				var dmg = 10 if is_god else 2
 				e["hp"] -= dmg
+				e["hit_at"] = game_time
 				sound_system.play_enemy_hit()
 				_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, Color("#e74c3c"), Config.PARTICLES["HIT_COUNT"])
 				floating_texts.append({
@@ -752,6 +736,7 @@ func _update_game(delta: float):
 			if s_rect.intersects(e_rect):
 				s["hit"] = true
 				e["hp"] -= 1 + int((level - 1) * 0.5)
+				e["hit_at"] = game_time
 				sound_system.play_enemy_hit()
 				_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, Color("#f39c12"), Config.PARTICLES["HIT_COUNT"])
 
@@ -763,6 +748,7 @@ func _update_game(delta: float):
 			if a_rect.intersects(e_rect):
 				a["hit"] = true
 				e["hp"] -= 2
+				e["hit_at"] = game_time
 				sound_system.play_enemy_hit()
 				_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, Color("#f1c40f"), Config.PARTICLES["HIT_COUNT"])
 
@@ -773,6 +759,7 @@ func _update_game(delta: float):
 		# Check Enemy Death
 		if e["hp"] <= 0:
 			_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, e["color"], Config.PARTICLES["DEATH_COUNT"])
+			renderer.break_enemy(e)
 			add_score(e["scoreValue"])
 			add_exp(e["expValue"])
 			continue
@@ -789,6 +776,7 @@ func _update_game(delta: float):
 				_add_particles(player["x"] + player["width"] / 2.0, player["y"] + player["height"] / 2.0, Color("#e74c3c"), 20)
 
 				if player["hp"] <= 0:
+					renderer.break_player()
 					if selected_mode == "DEFENSE":
 						is_player_dead_in_defense = true
 						player_respawn_timer = 1.0
@@ -806,6 +794,7 @@ func _update_game(delta: float):
 				_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, Color("#e74c3c"), 15)
 				sound_system.play_player_hurt()
 				if tower["hp"] <= 0:
+					renderer.break_tower()
 					game_over()
 					return
 				continue

@@ -19,6 +19,14 @@ func _init() -> void:
 		if ResourceLoader.exists("res://art/%s_slices.png" % n):
 			slices[n] = load("res://art/%s_slices.png" % n)
 
+# One still frame as a texture, for icons in the UI.
+func icon(kind: String, ang: float) -> AtlasTexture:
+	var m: Dictionary = models[kind]
+	var tex := AtlasTexture.new()
+	tex.atlas = atlas[kind]
+	tex.region = Rect2(posmod(roundi(ang / TAU * m.angles), int(m.angles)) * m.fw, 0, m.fw, m.fh)
+	return tex
+
 # pos = the ground point under the model
 func draw(ci: CanvasItem, kind: String, pos: Vector2, sc: int, ang: float, pose := 0, tint := Color.WHITE) -> void:
 	var m: Dictionary = models[kind]

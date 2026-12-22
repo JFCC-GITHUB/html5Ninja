@@ -177,7 +177,7 @@ func _lane_tick(delta: float) -> void:
 				f.flash = 0.08
 				s.x = INF
 				if f.hp == 0:
-					_die(f.kind, Vector2(f.x, lane_y), 2, RIGHT if f.side > 0 else LEFT)
+					_die(f.kind, Vector2(f.x, lane_y), 4 if f.kind == "boss" else 3, RIGHT if f.side > 0 else LEFT)
 				break
 	foes = foes.filter(func(f): return f.hp > 0 and absf(f.x - mid_x) > 24.0)
 	stars = stars.filter(func(s): return absf(s.x - mid_x) < mid_x + 60.0)
@@ -202,15 +202,15 @@ func _draw_scene() -> void:
 		var rows := ceili(float(count) / cols)
 		for n in count:
 			var p := Vector2(w * (n % cols + 0.5) / cols, lane_y - 150.0 + 200.0 * (n / cols + 0.5) / rows)
-			stacks.draw(self, CAST[n % 6], p, 2, turn + n * 0.37, _step(n)) # the six walking characters
+			stacks.draw(self, CAST[n % 6], p, 3, turn + n * 0.37, _step(n)) # the six walking characters
 	elif lane:
-		stacks.draw(self, "tower", Vector2(mid_x, lane_y - 44), 3, TAU / 12.0)
+		stacks.draw(self, "tower", Vector2(mid_x, lane_y - 20), 3, TAU / 12.0)
 		for f in foes:
-			stacks.draw(self, f.kind, Vector2(f.x, lane_y), 2, RIGHT if f.side > 0 else LEFT, _step(f.x * 0.02),
+			stacks.draw(self, f.kind, Vector2(f.x, lane_y), 4 if f.kind == "boss" else 3, RIGHT if f.side > 0 else LEFT, _step(f.x * 0.02),
 				Color(4, 4, 4) if f.flash > 0.0 else Color.WHITE)
-		stacks.draw(self, "ninja", Vector2(mid_x, lane_y), 2, hero_ang)
+		stacks.draw(self, "ninja", Vector2(mid_x, lane_y), 3, hero_ang)
 		for s in stars:
-			stacks.draw(self, "shuriken", Vector2(s.x, lane_y - 26), 1, t * 18.0)
+			stacks.draw(self, "shuriken", Vector2(s.x, lane_y - 36), 2, t * 18.0)
 	elif deaths.is_empty():
 		stacks.draw(self, CAST[pick], _show_pos(), _show_scale(), turn, _step(0) if auto_turn else 0)
 	for d in deaths:

@@ -14,7 +14,7 @@ var tex := {}
 var size := Vector2.ZERO
 var lane_y := 0.0
 var horizon := 0.0
-var props: Array[Array] = [] # [y, kind, x, angle, tint], back to front
+var props: Array[Array] = [] # [y, kind, x, angle, tint, scale], back to front
 var stars: PackedVector2Array
 
 func _init(stacks_: StackSet) -> void:
@@ -40,23 +40,23 @@ func layout(size_: Vector2, lane_y_: float) -> void:
 	var x := -10.0
 	var i := 0
 	while x < size.x + 30.0: # far tree line
-		props.append([horizon + 14.0 + _h(i, 3) * 12.0, "pine" if _h(i, 4) < 0.6 else "bamboo", x, _h(i, 5) * TAU, far_tint])
+		props.append([horizon + 14.0 + _h(i, 3) * 12.0, "pine" if _h(i, 4) < 0.6 else "bamboo", x, _h(i, 5) * TAU, far_tint, 2])
 		x += 34.0 + _h(i, 6) * 26.0
 		i += 1
 	# main row, mirrored from the edges inwards; the middle stays clear for the tower
 	var back := lane_y - 46.0
 	for s: int in [-1, 1]:
 		var edge := 0.0 if s < 0 else size.x
-		props.append([back - 14.0, "bamboo", edge - s * 6.0, 1.0 * s, Color.WHITE])
-		props.append([back - 34.0, "bamboo", edge - s * 40.0, 2.5, Color(0.85, 0.8, 0.9)])
-		props.append([back + 8.0, "lantern", mid + s * 92.0, 0.0, Color.WHITE])
-	props.append([back - 22.0, "torii", mid - minf(mid - 78.0, 190.0), TAU / 8.0 * 0.0, Color.WHITE])
-	props.append([back - 16.0, "sakura", mid + minf(mid - 66.0, 200.0), 0.0, Color.WHITE])
-	if mid > 330.0: # landscape has room for more
-		props.append([back - 24.0, "sakura", mid - 330.0, 2.0, Color.WHITE])
-		props.append([back - 20.0, "pine", mid + 330.0, 1.0, Color.WHITE])
-	props.append([lane_y + 48.0, "rock", 26.0, 0.5, Color.WHITE])
-	props.append([lane_y + 50.0, "rock", size.x - 44.0, 3.0, Color.WHITE])
+		props.append([back - 14.0, "bamboo", edge - s * 4.0, 1.0 * s, Color.WHITE, 3])
+		props.append([back - 34.0, "bamboo", edge - s * 40.0, 2.5, Color(0.85, 0.8, 0.9), 2])
+		props.append([lane_y + 50.0, "lantern", edge - s * 78.0, 0.0, Color.WHITE, 2])
+	props.append([back - 22.0, "torii", mid - minf(mid - 72.0, 250.0), 0.0, Color.WHITE, 3])
+	props.append([back - 16.0, "sakura", mid + minf(mid - 62.0, 240.0), 0.0, Color.WHITE, 3])
+	if mid > 500.0: # landscape has room for more
+		props.append([back - 24.0, "sakura", mid - 440.0, 2.0, Color.WHITE, 3])
+		props.append([back - 20.0, "pine", mid + 420.0, 1.0, Color.WHITE, 3])
+	props.append([lane_y + 48.0, "rock", 26.0, 0.5, Color.WHITE, 2])
+	props.append([lane_y + 50.0, "rock", size.x - 34.0, 3.0, Color.WHITE, 2])
 	props.sort_custom(func(a, b): return a[0] < b[0])
 
 func _tile(ci: CanvasItem, name: String, y: float, h: float, tint := Color.WHITE) -> void:
@@ -111,4 +111,4 @@ func _band(b: int, moon: float) -> Color:
 
 func _prop(ci: CanvasItem, p: Array, t: float, ground: Color) -> void:
 	var pose: int = [0, 1, 0, 2][int(t * 1.3 + p[2] * 0.02) % 4] if p[1] == "bamboo" else 0
-	stacks.draw(ci, p[1], Vector2(p[2], p[0]), 2, p[3], pose, p[4] if p[1] == "lantern" else p[4] * ground) # lanterns keep their glow
+	stacks.draw(ci, p[1], Vector2(p[2], p[0]), p[5], p[3], pose, p[4] if p[1] == "lantern" else p[4] * ground) # lanterns keep their glow
