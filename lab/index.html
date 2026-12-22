@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-<title>Stack Lab (phase 0)</title>
+<title>Stack Lab (phase 1)</title>
 <style>
 html, body, #canvas { margin: 0; padding: 0; border: 0; }
 body { background: #000; color: #ddd; font-family: sans-serif; overflow: hidden; touch-action: none; }
@@ -15,12 +15,12 @@ body { background: #000; color: #ddd; font-family: sans-serif; overflow: hidden;
 <canvas id="canvas"></canvas>
 <div id="msg">loading…</div>
 <!-- Stack Lab reuses the engine of the main game (../index.js, ../index.wasm) and only adds its own
-     small stack.pck, so this folder adds a few hundred KB, not another 39 MB. -->
+     small stack.pck, so this folder adds about 200 KB, not another 39 MB. -->
 <script src="../index.js"></script>
 <script>
 const engine = new Engine({
   executable: "../index",
-  mainPack: "stack.pck?v=045545a0",
+  mainPack: "stack.pck?v=59a1bb66",
   canvasResizePolicy: 2,
   focusCanvas: true,
   args: [],
