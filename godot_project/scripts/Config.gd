@@ -8,7 +8,7 @@ const UI_TEXT = {
 	"zh": {
 		"lang_toggle": "English",
 		"title": "忍者手裏劍",
-		"subtitle": "SHURIKEN HERO v2.2.0 (Godot Port)",
+		"subtitle": "SHURIKEN HERO v2.3.0 (Godot Port)",
 		"creators": "Creators: JFCC & Jules",
 		"mode_header": "選擇模式 (Game Mode)",
 		"mode_classic": "經典防守",
@@ -45,7 +45,7 @@ const UI_TEXT = {
 	"en": {
 		"lang_toggle": "繁體中文",
 		"title": "NINJA SHURIKEN",
-		"subtitle": "SHURIKEN HERO v2.2.0 (Godot Port)",
+		"subtitle": "SHURIKEN HERO v2.3.0 (Godot Port)",
 		"creators": "Creators: JFCC & Jules",
 		"mode_header": "Game Mode",
 		"mode_classic": "Classic Defense",
