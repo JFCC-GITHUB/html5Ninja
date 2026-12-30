@@ -74,6 +74,7 @@ jobs:
       - name: Export web, Windows and Linux (fails the job if the project does not build)
         run: |
           godot --headless --path godot_project --import
+          timeout 120 godot --headless --path godot_project --script ../tests/dash_combo_test.gd
           ./build.sh
           test -s index.wasm && test -s index.pck
           mkdir -p dist/linux dist/windows release

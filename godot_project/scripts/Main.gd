@@ -42,6 +42,14 @@ var enemies: Array = []
 var particles: Array = []
 var floating_texts: Array = []
 
+# Combo and dashes
+var combo: int = 0
+var combo_timer: float = 0.0
+var spawn_count: int = 0 # since the last dasher
+var last_dasher_time: float = 0.0
+var dash_hint_shown: bool = false
+var sword_key_was_down: bool = false
+
 # Textures
 var tex_heart_filled: Texture2D
 var tex_heart_empty: Texture2D
@@ -348,9 +356,13 @@ func _connect_ui_signals():
 		if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 			key_right = event.pressed
 	)
-	touch_sword.pressed.connect(func(): perform_sword_attack())
-	touch_sword.button_down.connect(func(): sword_held = true)
-	touch_sword.button_up.connect(func(): sword_held = false)
+	# Strikes on touch-down (timing matters) and, unlike Button.pressed, also with a second finger while moving
+	touch_sword.gui_input.connect(func(event):
+		if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+			if event.pressed and not sword_held:
+				perform_sword_attack(true)
+			sword_held = event.pressed
+	)
 
 func toggle_music():
 	music_on = not music_on
@@ -462,6 +474,7 @@ func _set_state(new_state: GameState):
 	state = new_state
 	key_left = false
 	key_right = false
+	sword_held = false
 	menu_screen.visible = (state == GameState.MENU)
 	pause_screen.visible = (state == GameState.PAUSED)
 	gameover_screen.visible = (state == GameState.GAMEOVER)
@@ -505,6 +518,11 @@ func start_game():
 	enemies.clear()
 	particles.clear()
 	floating_texts.clear()
+	combo = 0
+	combo_timer = 0.0
+	spawn_count = 0
+	last_dasher_time = -Config.DASH["MIN_GAP"]
+	dash_hint_shown = false
 	renderer.reset()
 
 
@@ -647,7 +665,13 @@ func _update_game(delta: float):
 		shoot_shuriken()
 
 		if do_sword:
-			perform_sword_attack()
+			perform_sword_attack(not sword_key_was_down)
+	sword_key_was_down = do_sword
+
+	if combo > 0:
+		combo_timer -= delta
+		if combo_timer <= 0.0:
+			combo = 0
 
 	# Handle Sword Attack Duration
 	if is_sword_attacking:
@@ -698,7 +722,7 @@ func _update_game(delta: float):
 	var new_enemies = []
 
 	for e in enemies:
-		e["x"] += e["vx"] * enemy_speed_mult * delta
+		_move_enemy(e, enemy_speed_mult, delta)
 
 		# Check Sword Slash Attack Hit
 		if is_sword_attacking and not e.get("slashed", false):
@@ -715,17 +739,25 @@ func _update_game(delta: float):
 
 			if in_range:
 				e["slashed"] = true
+				var perfect: bool = e.get("perfect", false) and e["dash"] == "dash"
 				var dmg = 10 if is_god else 2
-				e["hp"] -= dmg
-				e["hit_at"] = game_time
-				sound_system.play_enemy_hit()
+				if perfect:
+					dmg = max(dmg, Config.DASH["PERFECT_DAMAGE"])
+					combo += Config.DASH["PERFECT_COMBO"]
+					player["hp"] = mini(player["hp"] + Config.DASH["PERFECT_HEAL"], player["maxHp"])
+					_update_hp_display()
+					sound_system.play_perfect()
+					renderer.flash_perfect(e)
+				_damage_enemy(e, dmg)
+				if e["dash"] in ["windup", "dash"]:
+					_set_dash(e, "recover", Config.DASH["RECOVER"])
 				_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, Color("#e74c3c"), Config.PARTICLES["HIT_COUNT"])
 				floating_texts.append({
-					"text": "SLASH!",
+					"text": Config.UI_TEXT[current_lang]["perfect"] if perfect else "SLASH!",
 					"x": e["x"] + e["width"] / 2.0,
 					"y": e["y"] - 10.0,
-					"color": Color("#e74c3c"),
-					"life": 0.5
+					"color": Color("#ffe27a") if perfect else Color("#e74c3c"),
+					"life": 1.0 if perfect else 0.5
 				})
 
 		# Check Shuriken Collisions
@@ -735,9 +767,10 @@ func _update_game(delta: float):
 			var e_rect = Rect2(e["x"], e["y"], e["width"], e["height"])
 			if s_rect.intersects(e_rect):
 				s["hit"] = true
-				e["hp"] -= 1 + int((level - 1) * 0.5)
-				e["hit_at"] = game_time
-				sound_system.play_enemy_hit()
+				if _is_armored(e):
+					_add_particles(s["x"], s["y"], Color("#cfd8dc"), 3)
+					continue
+				_damage_enemy(e, 1 + int((level - 1) * 0.5))
 				_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, Color("#f39c12"), Config.PARTICLES["HIT_COUNT"])
 
 		# Check Tower Arrow Collisions
@@ -747,9 +780,10 @@ func _update_game(delta: float):
 			var e_rect = Rect2(e["x"], e["y"], e["width"], e["height"])
 			if a_rect.intersects(e_rect):
 				a["hit"] = true
-				e["hp"] -= 2
-				e["hit_at"] = game_time
-				sound_system.play_enemy_hit()
+				if _is_armored(e):
+					_add_particles(a["x"], a["y"], Color("#cfd8dc"), 3)
+					continue
+				_damage_enemy(e, 2)
 				_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, Color("#f1c40f"), Config.PARTICLES["HIT_COUNT"])
 
 		# Clean hit shurikens and arrows
@@ -760,16 +794,20 @@ func _update_game(delta: float):
 		if e["hp"] <= 0:
 			_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, e["color"], Config.PARTICLES["DEATH_COUNT"])
 			renderer.break_enemy(e)
-			add_score(e["scoreValue"])
+			combo += 1
+			add_score(e["scoreValue"] * combo_mult())
 			add_exp(e["expValue"])
 			continue
 
 		# Check Collision with Player
-		if not is_player_dead_in_defense and player["invincibleTimer"] <= 0.0:
+		if not is_player_dead_in_defense and player["invincibleTimer"] <= 0.0 and e["dash"] != "recover":
 			var p_rect = Rect2(player["x"], player["y"], player["width"], player["height"])
 			var e_rect = Rect2(e["x"], e["y"], e["width"], e["height"])
 			if p_rect.intersects(e_rect):
 				player["hp"] -= 1
+				combo = 0
+				if e["dash"] == "dash":
+					_set_dash(e, "recover", Config.DASH["RECOVER"])
 				player["invincibleTimer"] = Config.PLAYER["INVINCIBILITY_DURATION_MS"] / 1000.0
 				sound_system.play_player_hurt()
 				_update_hp_display()
@@ -841,14 +879,81 @@ func shoot_shuriken():
 		"size": sz
 	})
 
-func perform_sword_attack():
+# fresh = a new press; a held key keeps slashing but never earns a perfect
+func perform_sword_attack(fresh: bool):
+	if is_player_dead_in_defense: return
 	if game_time - last_sword_time < Config.PLAYER["SWORD_COOLDOWN_MS"] / 1000.0: return
 	last_sword_time = game_time
 	is_sword_attacking = true
 	for en in enemies:
 		en["slashed"] = false
+		en["perfect"] = fresh and en["dash"] == "dash" and _time_to_impact(en) <= Config.DASH["PERFECT_WINDOW"]
 	sword_attack_timer = Config.PLAYER["SWORD_DURATION_MS"] / 1000.0
 	sound_system.play_sword_slash()
+
+func combo_mult() -> int:
+	return mini(1 + combo / int(Config.COMBO["STEP"]), Config.COMBO["MAX_MULT"])
+
+func _damage_enemy(e: Dictionary, dmg: int):
+	e["hp"] -= dmg * (Config.DASH["RECOVER_DAMAGE_MULT"] if e["dash"] == "recover" else 1)
+	e["hit_at"] = game_time
+	combo_timer = Config.COMBO["TIME"]
+	sound_system.play_enemy_hit()
+
+# dash states: "" (plain walker) or armed -> windup -> dash -> recover -> ""
+func _set_dash(e: Dictionary, next: String, secs: float = 0.0):
+	e["dash"] = next
+	e["dash_timer"] = secs
+
+func _is_armored(e: Dictionary) -> bool:
+	return e["dash"] in ["armed", "windup", "dash"]
+
+func _front(e: Dictionary) -> float:
+	return e["x"] + e["width"] if e["vx"] > 0 else e["x"]
+
+# Seconds until a dashing enemy touches the player; INF when it is moving away
+func _time_to_impact(e: Dictionary) -> float:
+	var gap: float = player["x"] - _front(e) if e["vx"] > 0 else _front(e) - (player["x"] + player["width"])
+	if gap < -player["width"]: return INF
+	return gap / (Config.DASH["SPEED"] * Config.DIFFICULTIES_NUMERIC[selected_difficulty]["enemySpeedMultiplier"])
+
+func _move_enemy(e: Dictionary, speed_mult: float, delta: float):
+	e["dash_timer"] -= delta
+	match e["dash"]:
+		"windup":
+			if e["dash_timer"] <= 0.0:
+				_set_dash(e, "dash")
+		"dash":
+			var dir := signf(e["vx"])
+			e["x"] += dir * Config.DASH["SPEED"] * speed_mult * delta
+			var past: float = (_front(e) - e["dash_to"]) * dir
+			if past >= 0.0:
+				e["x"] -= past * dir
+				_set_dash(e, "recover", Config.DASH["RECOVER"])
+		"recover":
+			if e["dash_timer"] <= 0.0:
+				_set_dash(e, "")
+		_:
+			e["x"] += e["vx"] * speed_mult * delta
+			if e["dash"] == "armed" and e["x"] >= 8.0 and e["x"] + e["width"] <= view_width - 8.0:
+				_start_windup(e)
+
+func _start_windup(e: Dictionary):
+	_set_dash(e, "windup", Config.DASH["WINDUP"])
+	var dir := signf(e["vx"])
+	var to: float = player["x"] + player["width"] / 2.0 + dir * Config.DASH["OVERSHOOT"]
+	# never backwards, when the player is already behind it
+	e["dash_to"] = clampf(maxf(to * dir, _front(e) * dir) * dir, 0.0, view_width)
+	sound_system.play_dash_warning()
+	if not dash_hint_shown:
+		dash_hint_shown = true
+		floating_texts.append({
+			"text": Config.UI_TEXT[current_lang]["dash_hint"],
+			"x": view_width / 2.0,
+			"y": ground_y - 190.0,
+			"color": Color("#fff3b0"),
+			"life": 2.5
+		})
 
 func tower_shoot_arrow():
 	if enemies.size() == 0: return
@@ -875,7 +980,15 @@ func spawn_enemy():
 	var diff_hp_mult = Config.DIFFICULTIES_NUMERIC[selected_difficulty]["enemyHpMultiplier"]
 	var hp_val = max(1, int(round(type["hp"] * diff_hp_mult)))
 
+	spawn_count += 1
+	var dasher: bool = spawn_count >= Config.DASH["EVERY"] and game_time - last_dasher_time >= Config.DASH["MIN_GAP"]
+	if dasher:
+		spawn_count = 0
+		last_dasher_time = game_time
 	enemies.append({
+		"dash": "armed" if dasher else "",
+		"dash_timer": 0.0,
+		"dash_to": 0.0,
 		"type": type_key,
 		"x": spawn_x,
 		"y": ground_y - type["height"],
