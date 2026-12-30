@@ -26,9 +26,12 @@ var t := 0.0
 var moon := 0.0 # 0 dusk .. 1 blood moon
 var player_angle := RIGHT
 var breaking: Array[Dictionary] = []
+var perfect_pos := Vector2.ZERO
+var perfect_age := 1.0
 
 func reset() -> void:
 	breaking.clear()
+	perfect_age = 1.0
 	player_angle = RIGHT
 
 func tick(delta: float) -> void:
@@ -39,6 +42,7 @@ func tick(delta: float) -> void:
 		moon = move_toward(moon, 1.0 if boss else 0.0, delta * 0.7)
 		if not g.player.is_empty():
 			player_angle = move_toward(player_angle, RIGHT if g.player["facing"] == "right" else LEFT, delta * 16.0)
+		perfect_age += delta
 		for b in breaking:
 			b.age += delta
 		breaking = breaking.filter(func(b): return b.age < BREAK_SECS)
@@ -46,6 +50,10 @@ func tick(delta: float) -> void:
 
 func break_enemy(e: Dictionary) -> void:
 	_break(e["type"].to_lower(), _feet(e), ENEMY_SCALE[e["type"]], _enemy_angle(e))
+
+func flash_perfect(e: Dictionary) -> void:
+	perfect_pos = _feet(e) - Vector2(0, 40)
+	perfect_age = 0.0
 
 func break_player() -> void:
 	_break("ninja", _feet(g.player), PLAYER_SCALE, player_angle)
@@ -77,9 +85,10 @@ func _draw() -> void:
 	if g.selected_mode == "DEFENSE" and not g.tower.is_empty() and g.tower["hp"] > 0:
 		stacks.draw(self, "tower", _feet(g.tower) - Vector2(0, TOWER_BACK), TOWER_SCALE, TOWER_ANGLE)
 	for e in g.enemies:
-		var flash: bool = g.game_time - e.get("hit_at", -1.0) < FLASH_SECS
-		stacks.draw(self, e["type"].to_lower(), _feet(e), ENEMY_SCALE[e["type"]], _enemy_angle(e),
-			_walk(absf(e["x"]) / (e["width"] * 0.4)), Color(4, 4, 4) if flash else Color.WHITE)
+		if e["dash"] in ["windup", "dash"]:
+			_draw_dash_strip(e)
+	for e in g.enemies:
+		_draw_enemy(e)
 	if not g.player.is_empty() and g.player["hp"] > 0:
 		_draw_player()
 	for s in g.shurikens:
@@ -88,6 +97,9 @@ func _draw() -> void:
 		draw_set_transform(Vector2(a["x"], a["y"]), Vector2(a["vx"], a["vy"]).angle(), Vector2.ONE)
 		draw_texture_rect(g.tex_arrow, Rect2(-18, -4.5, 36, 9), false)
 	draw_set_transform(Vector2.ZERO)
+	if perfect_age < 0.35:
+		var k := perfect_age / 0.35
+		draw_arc(perfect_pos, 20.0 + 90.0 * k, 0, TAU, 40, Color(1, 0.9, 0.5, 1.0 - k), 10.0 * (1.0 - k) + 1.0)
 	for b in breaking:
 		stacks.draw_breaking(self, b.kind, b.pos, b.sc, b.ang, b.age)
 	scene.draw_front(self, t, moon)
@@ -103,10 +115,66 @@ func _draw() -> void:
 	for ft in g.floating_texts:
 		var c = ft["color"]
 		c.a = clamp(ft["life"], 0.0, 1.0)
-		draw_string(f, Vector2(ft["x"] - 60, ft["y"]), ft["text"], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, c)
+		var fs := int(20 * g.ui_scale_factor)
+		var half: float = f.get_string_size(ft["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2.0
+		var at := Vector2(clampf(ft["x"], half + 6.0, g.view_width - half - 6.0) - half, ft["y"])
+		draw_string_outline(f, at, ft["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0.05, 0.03, 0.1, c.a))
+		draw_string_outline(f, at, ft["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 1, c) # thickens the thin font
+		draw_string(f, at, ft["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+	if g.combo >= 2:
+		_draw_combo(f)
 
 	if g.state == g.GameState.PLAYING:
 		_draw_touch_controls(f)
+
+func _draw_enemy(e: Dictionary) -> void:
+	var kind: String = e["type"].to_lower()
+	var sc: int = ENEMY_SCALE[e["type"]]
+	var feet := _feet(e)
+	var tint := Color.WHITE
+	var pose := _walk(absf(e["x"]) / (e["width"] * 0.4))
+	match e["dash"]:
+		"windup":
+			pose = 0
+			feet.x += sin(t * 70.0) * 1.5
+			if fmod(t * 10.0, 1.0) < 0.5:
+				tint = Color(2.0, 0.7, 0.6)
+			var top: float = feet.y - stacks.models[kind].py * sc - 12.0
+			draw_rect(Rect2(feet.x - 6, top - 32, 12, 30), Color(0.1, 0, 0.05))
+			draw_rect(Rect2(feet.x - 3, top - 29, 6, 15), Color("#ff5c4d"))
+			draw_rect(Rect2(feet.x - 3, top - 11, 6, 6), Color("#ff5c4d"))
+		"dash":
+			tint = Color(1.6, 0.8, 0.7)
+			for i in [2, 1]:
+				stacks.draw(self, kind, feet - Vector2(signf(e["vx"]) * 18.0 * i, 0), sc, _enemy_angle(e), pose, Color(1.6, 0.6, 0.5, 0.4 / i))
+		"recover":
+			pose = 0
+			tint = Color(0.6, 0.65, 0.85)
+	if g.game_time - e.get("hit_at", -1.0) < FLASH_SECS:
+		tint = Color(4, 4, 4)
+	stacks.draw(self, kind, feet, sc, _enemy_angle(e), pose, tint)
+
+# The strip of ground a dash will cross
+func _draw_dash_strip(e: Dictionary) -> void:
+	var from: float = g._front(e)
+	var strip := Rect2(minf(from, e["dash_to"]), g.ground_y - 16.0, absf(e["dash_to"] - from), 26.0)
+	draw_rect(strip, Color(1, 0.15, 0.1, 0.45 if fmod(t * 6.0, 1.0) < 0.5 else 0.28))
+	draw_rect(strip, Color(1, 0.4, 0.3, 0.9), false, 2.0)
+
+func _draw_combo(f: Font) -> void:
+	var u: float = g.ui_scale_factor
+	var mid: float = g.view_width / 2.0
+	var y := 92.0 * u
+	var text := "%s %d  ×%d" % [Config.UI_TEXT[g.current_lang]["combo"], g.combo, g.combo_mult()]
+	var fs := int(24 * u)
+	draw_string_outline(f, Vector2(mid - 200, y), text, HORIZONTAL_ALIGNMENT_CENTER, 400, fs, 8, Color(0.05, 0.03, 0.1))
+	var col := Color("#ffe27a") if g.combo_mult() > 1 else Color.WHITE
+	draw_string_outline(f, Vector2(mid - 200, y), text, HORIZONTAL_ALIGNMENT_CENTER, 400, fs, 1, col)
+	draw_string(f, Vector2(mid - 200, y), text, HORIZONTAL_ALIGNMENT_CENTER, 400, fs, col)
+	var bar := Rect2(mid - 60 * u, y + 10 * u, 120 * u, 6 * u)
+	draw_rect(bar.grow(2), Color(0.05, 0.03, 0.1))
+	bar.size.x *= clampf(g.combo_timer / Config.COMBO["TIME"], 0.0, 1.0)
+	draw_rect(bar, Color("#ffb13d"))
 
 func _draw_player() -> void:
 	var inv: float = g.player["invincibleTimer"]

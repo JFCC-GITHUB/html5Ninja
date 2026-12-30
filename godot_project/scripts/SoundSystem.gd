@@ -98,6 +98,10 @@ func _build_sfx() -> void:
 	var slash := _voice(0.18, 0.0, 1.0, "sine", 0.7, 0.003, 1.0, 0.75, 0.12, 4.5)
 	_mix(slash, _voice(0.18, 2600.0, 1300.0, "sine", 0.3, 0.003, 0.0, 1.0, 1.0, 5.0), 0)
 	sfx["slash"] = _to_stream(slash)
+	# wind-up warning: two rising beeps
+	sfx["warn"] = _to_stream(_seq([740.0, 988.0], 0.09, 0.12, "tri", 0.8, 0.25))
+	# perfect slash: bright bell chord
+	sfx["perfect"] = _to_stream(_seq([1318.5, 1760.0, 2637.0], 0.03, 0.35, "sine", 0.6, 0.5))
 	# level up: rising pentatonic arpeggio
 	sfx["level"] = _to_stream(_seq([440.0, 523.25, 659.25, 880.0, 1046.5], 0.07, 0.22, "tri", 0.7, 0.6))
 	# game over: slow falling minor line
@@ -186,6 +190,8 @@ func play_click() -> void:
 	ensure_music() # first user gesture is what unlocks web audio
 	_play("click", -2.0)
 func play_sword_slash() -> void: _play("slash", -1.0, 0.05)
+func play_dash_warning() -> void: _play("warn")
+func play_perfect() -> void: _play("perfect")
 func play_level_up() -> void: _play("level")
 func play_game_over() -> void: _play("over")
 

@@ -39,6 +39,9 @@ const UI_TEXT = {
 		"touch_left": "左移 & 射擊",
 		"touch_right": "右移 & 射擊",
 		"touch_sword": "斬擊",
+		"combo": "連擊",
+		"perfect": "完美！",
+		"dash_hint": "衝刺！退開或斬擊！",
 		"music_on": "音樂：開",
 		"music_off": "音樂：關"
 	},
@@ -76,6 +79,9 @@ const UI_TEXT = {
 		"touch_left": "Left / Shoot",
 		"touch_right": "Right / Shoot",
 		"touch_sword": "Slash",
+		"combo": "COMBO",
+		"perfect": "PERFECT!",
+		"dash_hint": "Dash! Back off or slash!",
 		"music_on": "Music: ON",
 		"music_off": "Music: OFF"
 	}
@@ -168,6 +174,28 @@ const ENEMY_TYPES = {
 		"reqLevel": 7,
 		"color": Color("#c0392b")
 	}
+}
+
+# Every 5th enemy dashes (but never two within MIN_GAP seconds): it stops at the edge to wind up, rushes the marked strip, then stands open.
+# Shurikens and arrows bounce off until the dash is over; the sword always works.
+const DASH = {
+	"EVERY": 5,
+	"MIN_GAP": 6.0,
+	"WINDUP": 0.6,
+	"SPEED": 520.0,
+	"OVERSHOOT": 60.0, # how far past the player's centre the marked strip reaches
+	"RECOVER": 0.7,
+	"RECOVER_DAMAGE_MULT": 2,
+	"PERFECT_WINDOW": 0.12, # seconds before impact; a little over 100 ms to allow for touch delay
+	"PERFECT_DAMAGE": 10,
+	"PERFECT_COMBO": 3,
+	"PERFECT_HEAL": 1
+}
+
+const COMBO = {
+	"TIME": 2.5, # longer than the first spawn interval, so a chain can start right away
+	"STEP": 5, # kills per extra score multiplier
+	"MAX_MULT": 4
 }
 
 const GAME_MODES_NUMERIC = {
