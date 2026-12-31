@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<title>忍者手裏劍 畫面試看版</title>
+<style>
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { background: #000; color: #ddd; font-family: sans-serif; overflow: hidden; touch-action: none; }
+#canvas { display: block; }
+#msg { position: absolute; top: 40%; left: 0; right: 0; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="msg">載入中…</div>
+<!-- The trial reuses the engine of the main game (../../index.js, ../../index.wasm) and only adds its own
+     small game.pck, so this folder adds about 400 KB, not another 39 MB. -->
+<script src="../../index.js"></script>
+<script>
+const engine = new Engine({
+  executable: "../../index",
+  mainPack: "game.pck?v=1c19ecc3",
+  canvasResizePolicy: 2,
+  focusCanvas: true,
+  args: [],
+  gdextensionLibs: [],
+});
+engine.startGame().then(() => document.getElementById("msg").remove(),
+  (e) => { document.getElementById("msg").textContent = "載入失敗：" + e; });
+</script>
+</body>
+</html>
