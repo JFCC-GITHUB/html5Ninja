@@ -11,7 +11,7 @@ func check(ok: bool, what: String) -> void:
 	if not ok: fails += 1
 
 # A fresh game with one dasher coming from the left and nothing else
-func setup(type := "NORMAL", mode := "CLASSIC") -> Dictionary:
+func setup(type := "NORMAL", mode := "SLASH") -> Dictionary:
 	m.selected_mode = mode
 	m.selected_difficulty = "NORMAL"
 	m.start_game()
@@ -82,12 +82,6 @@ func _initialize() -> void:
 	step()
 	check(e["hp"] == 1 and e["dash"] == "recover" and m.player["hp"] == 3, "held key: a plain slash that still stops the dash")
 
-	e = setup("NORMAL", "DEFENSE")
-	m.player["x"] = m.view_width - m.player["width"]
-	until(e, "dash")
-	for i in 120: step()
-	check(m.enemies.is_empty() and m.tower["hp"] == 95, "a dash into the tower costs what walking into it does")
-
 	setup()
 	m.enemies.clear()
 	m.combo = 9
@@ -97,6 +91,27 @@ func _initialize() -> void:
 	check(m.combo_mult() == 4, "multiplier stops at x4")
 	for i in 155: step()
 	check(m.combo == 0, "combo ends when the timer runs out")
+
+	# The original modes keep their v2.3.0 rules
+	for mode in ["CLASSIC", "DEFENSE"]:
+		m.selected_mode = mode
+		m.start_game()
+		for i in 30: m.spawn_enemy()
+		check(m.enemies.all(func(en): return en["dash"] == ""), mode + ": nobody dashes")
+		for en in m.enemies: en["hp"] = 0
+		step()
+		check(m.combo == 0, mode + ": no combo")
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	for mode in ["CLASSIC", "SLASH"]:
+		m.selected_mode = mode
+		m.start_game()
+		m.touch_sword.gui_input.emit(press)
+		check(m.is_sword_attacking == (mode == "SLASH"), mode + ": slash on touch-down only in Flash Slash")
+		m.start_game()
+		m.touch_sword.pressed.emit()
+		check(m.is_sword_attacking == (mode == "CLASSIC"), mode + ": slash on release only in the original modes")
 
 	print("failed: ", fails)
 	quit(1 if fails else 0)

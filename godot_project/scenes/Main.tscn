@@ -254,24 +254,24 @@ theme_override_font_sizes/font_size = 18
 text = "選擇模式 (Game Mode)"
 horizontal_alignment = 1
 
-[node name="ModeButtons" type="HBoxContainer" parent="UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox"]
+[node name="ModeButtons" type="VBoxContainer" parent="UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
-alignment = 1
 
 [node name="BtnClassic" type="Button" parent="UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/ModeButtons"]
-custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "經典防守"
 
 [node name="BtnDefense" type="Button" parent="UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/ModeButtons"]
+layout_mode = 2
+
+[node name="BtnSlash" type="Button" parent="UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/ModeButtons"]
+layout_mode = 2
+
+[node name="BtnBack" type="Button" parent="UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
-text = "箭塔防禦"
+text = "返回 (Back)"
 
 [node name="DiffHeader" type="Label" parent="UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox"]
 layout_mode = 2

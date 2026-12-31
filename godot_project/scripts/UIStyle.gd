@@ -19,4 +19,8 @@ static func set_btn_styles(btn: Button, normal_sb: StyleBox, hover_sb: StyleBox,
 	btn.add_theme_stylebox_override("normal", normal_sb)
 	btn.add_theme_stylebox_override("hover", hover_sb)
 	btn.add_theme_stylebox_override("pressed", pressed_sb)
-	btn.add_theme_stylebox_override("focus", normal_sb)
+	# Drawn over the button, and only for keyboard focus
+	var focus := box(Color.TRANSPARENT, Color.WHITE, 12, 3)
+	focus.draw_center = false
+	focus.set_expand_margin_all(3)
+	btn.add_theme_stylebox_override("focus", focus)

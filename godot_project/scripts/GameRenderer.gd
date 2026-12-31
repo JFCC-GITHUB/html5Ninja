@@ -38,7 +38,7 @@ func tick(delta: float) -> void:
 	scene.layout(Vector2(g.view_width, g.view_height), roundf(g.ground_y))
 	if g.state != g.GameState.PAUSED:
 		t += delta
-		var boss: bool = g.state != g.GameState.MENU and g.enemies.any(func(e): return e["type"] == "BOSS")
+		var boss: bool = not g.in_menu() and g.enemies.any(func(e): return e["type"] == "BOSS")
 		moon = move_toward(moon, 1.0 if boss else 0.0, delta * 0.7)
 		if not g.player.is_empty():
 			player_angle = move_toward(player_angle, RIGHT if g.player["facing"] == "right" else LEFT, delta * 16.0)
@@ -77,7 +77,7 @@ func _walk(phase: float) -> int:
 func _draw() -> void:
 	var f: Font = g.custom_font if g.custom_font else ThemeDB.fallback_font
 	scene.draw_back(self, t, moon)
-	if g.state == g.GameState.MENU:
+	if g.in_menu():
 		scene.draw_front(self, t, moon)
 		draw_rect(Rect2(0, 0, g.view_width, g.view_height), Color(0.02, 0.02, 0.06, 0.5))
 		return

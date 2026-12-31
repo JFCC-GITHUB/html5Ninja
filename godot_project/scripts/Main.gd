@@ -1,7 +1,7 @@
 # Main.gd
 extends Node2D
 
-enum GameState { MENU, PLAYING, PAUSED, GAMEOVER }
+enum GameState { MENU, PLAYING, PAUSED, GAMEOVER, MODES } # MODES: the menu's second page
 
 var state: GameState = GameState.MENU
 var selected_mode: String = "CLASSIC"
@@ -91,6 +91,9 @@ var sword_held: bool = false
 @onready var diff_stats: Label = $UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/DiffDetailPanel/DiffStats
 @onready var btn_classic: Button = $UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/ModeButtons/BtnClassic
 @onready var btn_defense: Button = $UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/ModeButtons/BtnDefense
+@onready var btn_slash: Button = $UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/ModeButtons/BtnSlash
+@onready var btn_back: Button = $UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/BtnBack
+@onready var mode_buttons: Dictionary = {"CLASSIC": btn_classic, "DEFENSE": btn_defense, "SLASH": btn_slash}
 @onready var btn_start: Button = $UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/BtnStart
 @onready var lang_button: Button = $UILayer/MenuScreen/LangButton
 
@@ -119,6 +122,7 @@ func _ready():
 	_setup_custom_font()
 	_generate_textures()
 	_apply_menu_box_styling()
+	_build_mode_cards()
 	_load_high_score()
 	_update_language_ui()
 	_connect_ui_signals()
@@ -189,9 +193,37 @@ func _apply_menu_box_styling():
 	var btn_menu_g = $UILayer/GameOverScreen/OverlayContent/MenuBox/BtnMenuGameover
 	var music_btn_menu = $UILayer/MenuScreen/MusicButton
 	var music_btn_pause = $UILayer/PauseScreen/OverlayContent/MenuBox/BtnMusicPause
-	for btn in [pause_btn, lang_button, music_btn_menu, music_btn_pause, touch_sword, btn_resume, btn_restart_p, btn_menu_p, btn_restart_g, btn_menu_g]:
+	for btn in [btn_back, pause_btn, lang_button, music_btn_menu, music_btn_pause, touch_sword, btn_resume, btn_restart_p, btn_menu_p, btn_restart_g, btn_menu_g]:
 		if btn:
 			UIStyle.set_btn_styles(btn, default_blue_sb, default_blue_sb, default_blue_sb)
+
+# Each mode button holds a name and a description label
+func _build_mode_cards():
+	var icons := {"CLASSIC": renderer.stacks.icon("shuriken", 0.0), "DEFENSE": renderer.stacks.icon("tower", GameRenderer.TOWER_ANGLE), "SLASH": renderer.stacks.icon("ninja", GameRenderer.RIGHT)}
+	for m in mode_buttons:
+		var btn: Button = mode_buttons[m]
+		btn.icon = icons[m]
+		btn.expand_icon = true
+		btn.add_theme_constant_override("icon_max_width", 48)
+		btn.pressed.connect(func(): _start_mode(m))
+		var box := VBoxContainer.new()
+		box.name = "Text"
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_theme_constant_override("separation", 0)
+		btn.add_child(box)
+		box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		box.offset_left = 72
+		box.offset_right = -8
+		for part in [["Name", 18, Color.WHITE], ["Desc", 13, Color("#e8e0f5")]]:
+			var lbl := Label.new()
+			lbl.name = part[0]
+			lbl.set_meta("base_font_sz", part[1])
+			lbl.add_theme_color_override("font_color", part[2])
+			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if custom_font:
+				lbl.add_theme_font_override("font", custom_font)
+			box.add_child(lbl)
 
 func _on_viewport_resized():
 	_update_layout_for_viewport()
@@ -204,6 +236,8 @@ func _update_layout_for_viewport():
 
 	ui_scale_factor = clamp(view_width / 390.0, 1.0, 1.5)
 	_apply_font_scaling_recursively(ui_layer, ui_scale_factor)
+	for btn in mode_buttons.values():
+		btn.custom_minimum_size.y = 84.0 * ui_scale_factor
 
 	# Play field occupies the upper part; controls sit below the ground line
 	ground_y = view_height * PLAYFIELD_RATIO
@@ -308,24 +342,26 @@ func _generate_textures():
 	tex_heart_empty = load("res://art/heart_empty.png")
 	tex_arrow = load("res://art/tower_arrow.png")
 
+# Classic and Tower Defense share the file they always had; Flash Slash scores differently, so it keeps its own.
+func _high_score_path() -> String:
+	return "user://highscore_slash.save" if _is_slash_mode() else "user://highscore.save"
+
 func _load_high_score():
 	high_score = 0
-	if FileAccess.file_exists("user://highscore.save"):
-		var f = FileAccess.open("user://highscore.save", FileAccess.READ)
+	if FileAccess.file_exists(_high_score_path()):
+		var f = FileAccess.open(_high_score_path(), FileAccess.READ)
 		if f:
 			high_score = f.get_32()
 			f.close()
 	high_score_val.text = str(high_score)
 
 func _save_high_score():
-	var f = FileAccess.open("user://highscore.save", FileAccess.WRITE)
+	var f = FileAccess.open(_high_score_path(), FileAccess.WRITE)
 	if f:
 		f.store_32(high_score)
 		f.close()
 
 func _connect_ui_signals():
-	btn_classic.pressed.connect(func(): _select_mode("CLASSIC"))
-	btn_defense.pressed.connect(func(): _select_mode("DEFENSE"))
 
 	if lang_button:
 		lang_button.pressed.connect(_toggle_language)
@@ -338,7 +374,8 @@ func _connect_ui_signals():
 			var d_key = btn.get_meta("diff")
 			btn.pressed.connect(func(): _select_difficulty(d_key))
 
-	btn_start.pressed.connect(start_game)
+	btn_start.pressed.connect(func(): _open_menu_page(GameState.MODES))
+	btn_back.pressed.connect(func(): _open_menu_page(GameState.MENU))
 	$UILayer/HUD/BtnPause.pressed.connect(toggle_pause)
 	$UILayer/PauseScreen/OverlayContent/MenuBox/BtnResume.pressed.connect(toggle_pause)
 	$UILayer/PauseScreen/OverlayContent/MenuBox/BtnRestartPause.pressed.connect(start_game)
@@ -356,8 +393,12 @@ func _connect_ui_signals():
 		if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 			key_right = event.pressed
 	)
-	# Strikes on touch-down (timing matters) and, unlike Button.pressed, also with a second finger while moving
+	touch_sword.pressed.connect(func(): if not _is_slash_mode(): perform_sword_attack(false))
+	touch_sword.button_down.connect(func(): if not _is_slash_mode(): sword_held = true)
+	touch_sword.button_up.connect(func(): if not _is_slash_mode(): sword_held = false)
+	# Flash Slash strikes on touch-down (timing matters) and, unlike Button.pressed, also with a second finger while moving
 	touch_sword.gui_input.connect(func(event):
+		if not _is_slash_mode(): return
 		if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 			if event.pressed and not sword_held:
 				perform_sword_attack(true)
@@ -391,8 +432,10 @@ func _update_language_ui():
 	$UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/DiffHeader.text = u["diff_header"]
 	btn_start.text = u["start_game"]
 
-	btn_classic.text = u["mode_classic"]
-	btn_defense.text = u["mode_defense"]
+	btn_back.text = u["back"]
+	for m in mode_buttons:
+		mode_buttons[m].get_node("Text/Name").text = u["mode_" + m.to_lower()]
+		mode_buttons[m].get_node("Text/Desc").text = Config.GAME_MODES[current_lang][m]["desc"]
 
 	var diff_grid = $UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/DifficultyButtons
 	for btn in diff_grid.get_children():
@@ -425,11 +468,20 @@ func _update_language_ui():
 
 	_update_difficulty_panel()
 
-func _select_mode(m: String):
+func in_menu() -> bool:
+	return state == GameState.MENU or state == GameState.MODES
+
+func _is_slash_mode() -> bool:
+	return selected_mode == "SLASH"
+
+func _open_menu_page(page: GameState):
 	sound_system.play_click()
+	_set_state(page)
+
+func _start_mode(m: String):
 	selected_mode = m
 	_update_button_states()
-	_update_difficulty_panel()
+	start_game()
 
 func _select_difficulty(d: String):
 	sound_system.play_click()
@@ -438,17 +490,13 @@ func _select_difficulty(d: String):
 	_update_difficulty_panel()
 
 func _update_button_states():
-	# Mode cards: icon + filled tile when active
-	for pair in [[btn_classic, "CLASSIC", renderer.stacks.icon("shuriken", 0.0)], [btn_defense, "DEFENSE", renderer.stacks.icon("tower", GameRenderer.TOWER_ANGLE)]]:
-		var btn: Button = pair[0]
-		var act = (selected_mode == pair[1])
-		var sb = UIStyle.box(Color("#e67e22") if act else Color("#2b2140"), Color("#ffd27a") if act else Color("#6c5a8a"), 12, 3 if act else 2)
+	# Mode cards: icon, name and one line about it; the last played one is filled
+	for m in mode_buttons:
+		var btn: Button = mode_buttons[m]
+		var act = (selected_mode == m)
+		var sb = UIStyle.box(Color("#b8591a") if act else Color("#2b2140"), Color("#ffd27a") if act else Color("#6c5a8a"), 12, 3 if act else 2)
+		sb.content_margin_left = 12
 		UIStyle.set_btn_styles(btn, sb, sb, sb)
-		btn.icon = pair[2]
-		btn.expand_icon = true
-		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.add_theme_color_override("font_color", Color.WHITE if act else Color("#c9bfe0"))
-		btn.custom_minimum_size.y = 56
 
 	# Difficulty chips: colored per difficulty, filled when active
 	var diff_grid = $UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox/DifficultyButtons
@@ -464,10 +512,9 @@ func _update_button_states():
 
 func _update_difficulty_panel():
 	_update_button_states()
-	var mode_cfg = Config.GAME_MODES[current_lang][selected_mode]
 	var diff_cfg = Config.DIFFICULTIES[current_lang][selected_difficulty]
-	diff_title.text = mode_cfg["title"] + " - " + diff_cfg["title"]
-	diff_desc.text = mode_cfg["desc"] + "\n" + diff_cfg["desc"]
+	diff_title.text = diff_cfg["title"]
+	diff_desc.text = diff_cfg["desc"]
 	diff_stats.text = diff_cfg["stats"]
 
 func _set_state(new_state: GameState):
@@ -475,12 +522,22 @@ func _set_state(new_state: GameState):
 	key_left = false
 	key_right = false
 	sword_held = false
-	menu_screen.visible = (state == GameState.MENU)
+	menu_screen.visible = in_menu()
+	var box := $UILayer/MenuScreen/OverlayContent/MenuBoxContainer/MenuBox
+	for part in ["DiffHeader", "DifficultyButtons", "DiffDetailPanel", "BtnStart"]:
+		box.get_node(part).visible = (state == GameState.MENU)
+	for part in ["ModeHeader", "ModeButtons", "BtnBack"]:
+		box.get_node(part).visible = (state == GameState.MODES)
+	# Lets Enter and the arrow keys work at once; the ring itself shows only after a key press
+	if state == GameState.MENU:
+		btn_start.grab_focus(true)
+	elif state == GameState.MODES:
+		mode_buttons[selected_mode].grab_focus(true)
 	pause_screen.visible = (state == GameState.PAUSED)
 	gameover_screen.visible = (state == GameState.GAMEOVER)
 	hud.visible = (state == GameState.PLAYING or state == GameState.PAUSED)
 	touch_controls.visible = (state == GameState.PLAYING)
-	sound_system.set_music_mode({GameState.MENU: "menu", GameState.PLAYING: "play", GameState.PAUSED: "paused", GameState.GAMEOVER: "stop"}[state])
+	sound_system.set_music_mode({GameState.MENU: "menu", GameState.MODES: "menu", GameState.PLAYING: "play", GameState.PAUSED: "paused", GameState.GAMEOVER: "stop"}[state])
 
 func toggle_pause():
 	if state == GameState.PLAYING:
@@ -492,6 +549,7 @@ func toggle_pause():
 
 func start_game():
 	sound_system.play_click()
+	_load_high_score()
 	_update_layout_for_viewport()
 
 	var diff_num = Config.DIFFICULTIES_NUMERIC[selected_difficulty]
@@ -615,7 +673,9 @@ func add_score(pts: int):
 	score_val.text = str(score)
 
 func _unhandled_input(event):
-	if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P):
+	if state == GameState.MODES and event.is_action_pressed("ui_cancel"):
+		_open_menu_page(GameState.MENU)
+	elif event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P):
 		toggle_pause()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		toggle_music()
@@ -780,9 +840,6 @@ func _update_game(delta: float):
 			var e_rect = Rect2(e["x"], e["y"], e["width"], e["height"])
 			if a_rect.intersects(e_rect):
 				a["hit"] = true
-				if _is_armored(e):
-					_add_particles(a["x"], a["y"], Color("#cfd8dc"), 3)
-					continue
 				_damage_enemy(e, 2)
 				_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, Color("#f1c40f"), Config.PARTICLES["HIT_COUNT"])
 
@@ -794,7 +851,8 @@ func _update_game(delta: float):
 		if e["hp"] <= 0:
 			_add_particles(e["x"] + e["width"] / 2.0, e["y"] + e["height"] / 2.0, e["color"], Config.PARTICLES["DEATH_COUNT"])
 			renderer.break_enemy(e)
-			combo += 1
+			if _is_slash_mode():
+				combo += 1
 			add_score(e["scoreValue"] * combo_mult())
 			add_exp(e["expValue"])
 			continue
@@ -838,7 +896,7 @@ func _update_game(delta: float):
 				continue
 
 		# Remove enemies reaching edges (Classic mode center defense)
-		if selected_mode == "CLASSIC":
+		if selected_mode != "DEFENSE":
 			if (e["vx"] > 0 and e["x"] > view_width + 50) or (e["vx"] < 0 and e["x"] < -100):
 				continue
 
@@ -881,7 +939,6 @@ func shoot_shuriken():
 
 # fresh = a new press; a held key keeps slashing but never earns a perfect
 func perform_sword_attack(fresh: bool):
-	if is_player_dead_in_defense: return
 	if game_time - last_sword_time < Config.PLAYER["SWORD_COOLDOWN_MS"] / 1000.0: return
 	last_sword_time = game_time
 	is_sword_attacking = true
@@ -981,7 +1038,7 @@ func spawn_enemy():
 	var hp_val = max(1, int(round(type["hp"] * diff_hp_mult)))
 
 	spawn_count += 1
-	var dasher: bool = spawn_count >= Config.DASH["EVERY"] and game_time - last_dasher_time >= Config.DASH["MIN_GAP"]
+	var dasher: bool = _is_slash_mode() and spawn_count >= Config.DASH["EVERY"] and game_time - last_dasher_time >= Config.DASH["MIN_GAP"]
 	if dasher:
 		spawn_count = 0
 		last_dasher_time = game_time
