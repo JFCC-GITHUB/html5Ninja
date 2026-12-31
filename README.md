@@ -51,6 +51,12 @@ godot --headless --path godot_project --export-release "Windows Desktop" ../dist
 
 畫面是「疊層像素」（sprite stacking）：模型寫在 `stack_lab/tools/models.gd`，由 `./stack_lab/build.sh` 烘成圖集，並複製到 `godot_project/art/` 與 `godot_project/scripts/`（`StackSet.gd`、`StackScene.gd`）。要改外觀請改 `stack_lab/` 再重新建置，不要直接改複製過去的檔案。
 
+檢查圖片用 [Wet Pixels](https://github.com/DeadInternetStudios/wet-pixels) 0.2.0（MIT），裝在 `.claude/skills/pixel/`，只需 Python 3.10+ 與 Pillow 10+；它的即時光影要 Godot 4.8，本專案沒有用到：
+
+```bash
+PYTHONPATH=.claude/skills/pixel/scripts python3 -B -m wet_pixels doctor
+```
+
 ## 🔤 字型
 
 `godot_project/fonts/NotoSansTC-Regular.ttf` 是只含實際用到字元的子集（約 230KB，原檔 12MB）。新增或修改介面文字後，請重新產生：
