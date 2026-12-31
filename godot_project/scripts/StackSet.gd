@@ -27,6 +27,10 @@ func icon(kind: String, ang: float) -> AtlasTexture:
 	tex.region = Rect2(posmod(roundi(ang / TAU * m.angles), int(m.angles)) * m.fw, 0, m.fw, m.fh)
 	return tex
 
+# Walk pose after moving `travel` pixels forwards at draw scale `sc`: tied to distance, so planted feet stay put.
+func walk_pose(kind: String, travel: float, sc: int) -> int:
+	return 1 + posmod(floori(travel / (models[kind].step * sc)), 8)
+
 # pos = the ground point under the model
 func draw(ci: CanvasItem, kind: String, pos: Vector2, sc: int, ang: float, pose := 0, tint := Color.WHITE) -> void:
 	var m: Dictionary = models[kind]

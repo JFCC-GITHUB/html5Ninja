@@ -70,10 +70,6 @@ func _feet(e: Dictionary) -> Vector2:
 func _enemy_angle(e: Dictionary) -> float:
 	return RIGHT if e["vx"] > 0 else LEFT
 
-# standing, left step, standing, right step
-func _walk(phase: float) -> int:
-	return [0, 1, 0, 2][posmod(int(phase), 4)]
-
 func _draw() -> void:
 	var f: Font = g.custom_font if g.custom_font else ThemeDB.fallback_font
 	scene.draw_back(self, t, moon)
@@ -132,7 +128,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	var sc: int = ENEMY_SCALE[e["type"]]
 	var feet := _feet(e)
 	var tint := Color.WHITE
-	var pose := _walk(absf(e["x"]) / (e["width"] * 0.4))
+	var pose := stacks.walk_pose(kind, e["x"] * signf(e["vx"]), sc)
 	match e["dash"]:
 		"windup":
 			pose = 0
@@ -144,6 +140,7 @@ func _draw_enemy(e: Dictionary) -> void:
 			draw_rect(Rect2(feet.x - 3, top - 29, 6, 15), Color("#ff5c4d"))
 			draw_rect(Rect2(feet.x - 3, top - 11, 6, 6), Color("#ff5c4d"))
 		"dash":
+			pose = 1 # one long lunge
 			tint = Color(1.6, 0.8, 0.7)
 			for i in [2, 1]:
 				stacks.draw(self, kind, feet - Vector2(signf(e["vx"]) * 18.0 * i, 0), sc, _enemy_angle(e), pose, Color(1.6, 0.6, 0.5, 0.4 / i))
@@ -179,7 +176,7 @@ func _draw_combo(f: Font) -> void:
 func _draw_player() -> void:
 	var inv: float = g.player["invincibleTimer"]
 	if not (inv > 0.0 and fmod(inv * 10.0, 1.0) > 0.5):
-		stacks.draw(self, "ninja", _feet(g.player), PLAYER_SCALE, player_angle, _walk(t * 10.0) if g.player["moving"] else 0)
+		stacks.draw(self, "ninja", _feet(g.player), PLAYER_SCALE, player_angle, stacks.walk_pose("ninja", g.player["x"] * (1.0 if g.player["facing"] == "right" else -1.0), PLAYER_SCALE) if g.player["moving"] else 0)
 	if not g.is_sword_attacking:
 		return
 	# The slash lies flat in the world, so it is squashed by the camera tilt; its reach along the lane is the real range.

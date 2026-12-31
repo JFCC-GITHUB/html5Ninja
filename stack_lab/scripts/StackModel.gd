@@ -5,11 +5,14 @@
 extends RefCounted
 
 const OUTLINE := Color("0b0a14")
+const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 var w: int
 var l: int
 var h: int
 var lean := 0.0 # cells pushed forward per cell of height, applied by put()
+var bob := 0 # whole screen pixels the slices from bob_from up are drawn lower; whole pixels keep the face identical
+var bob_from := 0
 var shadow := true
 var cells := PackedByteArray()
 var palette: Array[Color] = [Color.TRANSPARENT]
@@ -62,14 +65,41 @@ static func frame_info(w_: int, l_: int, h_: int, elev_deg: float) -> Dictionary
 	var fh := ceili(2.0 * r * s + h_ * c) + 4
 	return {"fw": 2 * r + 3, "fh": fh, "px": r + 1.5, "py": fh - 2.0 - r * s, "r": r, "s": s, "c": c}
 
+# Where slices meet, tones of one colour can alternate pixel by pixel, which sparkles while turning. A pixel that
+# matches none of its neighbours takes the tone most of those of its own colour have; other colours stay untouched.
+static func _clean(img: Image, ink: PackedByteArray) -> void:
+	var w_ := img.get_width()
+	var src := img.duplicate() as Image
+	for y in range(1, img.get_height() - 1):
+		for x in range(1, w_ - 1):
+			var own := ink[y * w_ + x]
+			if own == 0:
+				continue
+			var c := src.get_pixel(x, y)
+			var votes := {}
+			var alone := true
+			for d in SIDES:
+				if ink[(y + d.y) * w_ + x + d.x] != own:
+					continue
+				var n := src.get_pixel(x + d.x, y + d.y)
+				alone = alone and n != c
+				votes[n] = votes.get(n, 0) + 1
+			if not alone:
+				continue
+			for n: Color in votes:
+				if votes[n] >= 2:
+					img.set_pixel(x, y, n)
+
 # One rotation. Each slice is inverse mapped (so no holes), bottom to top, then outlined.
 func bake_frame(theta: float, elev_deg: float) -> Image:
 	var f := frame_info(w, l, h, elev_deg)
 	var ct := cos(theta)
 	var st := sin(theta)
 	var img := Image.create(f.fw, f.fh, false, Image.FORMAT_RGBA8)
+	var ink := PackedByteArray() # palette index per pixel
+	ink.resize(f.fw * f.fh)
 	for z in h:
-		var y0: float = f.py - z * f.c
+		var y0: float = f.py - z * f.c + (bob if z >= bob_from else 0)
 		for py in range(maxi(0, floori(y0 - f.r * f.s)), mini(f.fh - 1, ceili(y0 + f.r * f.s)) + 1):
 			var dy: float = (py + 0.5 - y0) / f.s
 			for px in f.fw:
@@ -78,16 +108,22 @@ func bake_frame(theta: float, elev_deg: float) -> Image:
 				var k := floori(-st * dx + ct * dy + l / 2.0)
 				if get_c(i, k, z) != 0:
 					img.set_pixel(px, py, _tone(i, k, z, ct, st))
+					ink[py * f.fw + px] = get_c(i, k, z)
+	_clean(img, ink)
 	var out := img.duplicate() as Image
 	for py in f.fh:
 		for px in f.fw:
 			if img.get_pixel(px, py).a > 0.0:
 				continue
-			for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			for d in SIDES:
 				var q := Vector2i(px, py) + d
 				if q.x >= 0 and q.y >= 0 and q.x < f.fw and q.y < f.fh and img.get_pixelv(q).a > 0.0:
 					out.set_pixel(px, py, OUTLINE)
 					break
+	for py in range(1, f.fh - 1): # close pinholes: outline them like any other inner edge
+		for px in range(1, f.fw - 1):
+			if out.get_pixel(px, py).a == 0.0 and SIDES.all(func(d): return out.get_pixel(px + d.x, py + d.y).a == 1.0):
+				out.set_pixel(px, py, OUTLINE)
 	if shadow: # baked in, so an object stays a single draw
 		for py in f.fh:
 			for px in f.fw:
