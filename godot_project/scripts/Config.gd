@@ -13,6 +13,8 @@ const UI_TEXT = {
 		"mode_header": "選擇模式 (Game Mode)",
 		"mode_classic": "經典防守",
 		"mode_defense": "箭塔防禦",
+		"mode_slash": "瞬斬挑戰",
+		"back": "返回 (Back)",
 		"diff_header": "選擇難度 (Difficulty)",
 		"diff_god": "上帝",
 		"diff_very_easy": "極簡",
@@ -53,6 +55,8 @@ const UI_TEXT = {
 		"mode_header": "Game Mode",
 		"mode_classic": "Classic Defense",
 		"mode_defense": "Tower Defense",
+		"mode_slash": "Flash Slash",
+		"back": "Back",
 		"diff_header": "Difficulty",
 		"diff_god": "GOD",
 		"diff_very_easy": "V.EASY",
@@ -176,8 +180,8 @@ const ENEMY_TYPES = {
 	}
 }
 
-# Every 5th enemy dashes (but never two within MIN_GAP seconds): it stops at the edge to wind up, rushes the marked strip, then stands open.
-# Shurikens and arrows bounce off until the dash is over; the sword always works.
+# Flash Slash mode only. Every 5th enemy dashes (but never two within MIN_GAP seconds): it stops at the edge to wind up, rushes the marked strip, then stands open.
+# Shurikens bounce off until the dash is over; the sword always works.
 const DASH = {
 	"EVERY": 5,
 	"MIN_GAP": 6.0,
@@ -192,6 +196,7 @@ const DASH = {
 	"PERFECT_HEAL": 1
 }
 
+# Flash Slash mode only
 const COMBO = {
 	"TIME": 2.5, # longer than the first spawn interval, so a chain can start right away
 	"STEP": 5, # kills per extra score multiplier
@@ -206,28 +211,34 @@ const GAME_MODES_NUMERIC = {
 	"DEFENSE": {
 		"initialSpawnInterval": 1400.0,
 		"scoreMultiplier": 1.2
+	},
+	"SLASH": {
+		"initialSpawnInterval": 1800.0,
+		"scoreMultiplier": 1.0
 	}
 }
 
 const GAME_MODES = {
 	"zh": {
 		"CLASSIC": {
-			"title": "經典防守 (Classic Defense)",
-			"desc": "中央防守經典玩法！擊退陸續襲來的各路忍者。"
+			"desc": "中央防守！擊退陸續襲來的各路忍者。"
 		},
 		"DEFENSE": {
-			"title": "箭塔防禦 (Tower Defense)",
 			"desc": "守護中央箭塔！等級達到 Lv.6 箭塔將解鎖自動射擊支援。"
+		},
+		"SLASH": {
+			"desc": "抓準敵人衝刺瞬間斬擊，補血又加分！"
 		}
 	},
 	"en": {
 		"CLASSIC": {
-			"title": "Classic Defense",
 			"desc": "Defend the center! Repel incoming ninjas from both sides."
 		},
 		"DEFENSE": {
-			"title": "Tower Defense",
 			"desc": "Protect the central tower! Unlocks auto-shooting support at Lv.6."
+		},
+		"SLASH": {
+			"desc": "Slash dashing foes at the last moment to heal and score more."
 		}
 	}
 }
