@@ -3,7 +3,7 @@
 Source of the game's sprite-stack art, and a test page at <https://jfcc-github.github.io/html5Ninja/lab/>. `build.sh` copies `art/`, `StackSet.gd` and `StackScene.gd` into `godot_project/`; edit them here, not there.
 
 - `tools/models.gd`: every model as code: the cast (ninja 15×11×30, five enemies, shuriken, tower) in the colours of the original 2D art, and the scenery (bamboo, sakura, pine, lantern, torii, rock).
-- `tools/bake.gd` + `scripts/StackModel.gd`: run at build time. The cast is baked into 48 rotations seen from 40° above with standing and walking poses, scenery into 8, all into `art/<name>.png`. `tools/backdrop.gd` writes the flat parts (mountains, sun, moon, clouds, ground) as `art/bg_*.png`. Nothing is baked on the phone.
+- `tools/bake.gd` + `scripts/StackModel.gd`: run at build time. The cast is baked into 48 rotations seen from 40° above with a standing pose and an 8-pose walk (`GAITS` in `tools/models.gd`; the bake stops if a planted foot would slide), scenery into 8, all into `art/<name>.png`. `tools/backdrop.gd` writes the flat parts (mountains, sun, moon, clouds, ground) as `art/bg_*.png`. Nothing is baked on the phone.
 - `scripts/StackSet.gd` (draws a model) and `scripts/StackScene.gd` (draws the scene from the view size and ground line, portrait or landscape) know nothing about the lab: the game uses the same two files.
 - `scripts/Lab.gd`: the page. `LANE` plays a mock of the game's lane, `SHOW`/`NEXT` look at one model, `MOON` toggles the boss sky, `BREAK` shows the death effect, `BENCH` measures fps with 1/25/100/250/500 mixed characters on top of the scene.
 

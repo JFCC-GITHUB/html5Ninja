@@ -206,7 +206,7 @@ func _draw_scene() -> void:
 	elif lane:
 		stacks.draw(self, "tower", Vector2(mid_x, lane_y - 20), 3, TAU / 12.0)
 		for f in foes:
-			stacks.draw(self, f.kind, Vector2(f.x, lane_y), 4 if f.kind == "boss" else 3, RIGHT if f.side > 0 else LEFT, _step(f.x * 0.02),
+			stacks.draw(self, f.kind, Vector2(f.x, lane_y), 4 if f.kind == "boss" else 3, RIGHT if f.side > 0 else LEFT, stacks.walk_pose(f.kind, f.x * f.side, 4 if f.kind == "boss" else 3),
 				Color(4, 4, 4) if f.flash > 0.0 else Color.WHITE)
 		stacks.draw(self, "ninja", Vector2(mid_x, lane_y), 3, hero_ang)
 		for s in stars:
@@ -219,7 +219,7 @@ func _draw_scene() -> void:
 
 # 0 / 1 / 0 / 2: standing, left step, standing, right step.
 func _step(offset: float) -> int:
-	return [0, 1, 0, 2][posmod(int(t * 7.0 + offset), 4)]
+	return 1 + posmod(int(t * 12.0 + offset), 8)
 
 func _die(kind: String, pos: Vector2, sc: int, ang: float) -> void:
 	deaths.append({"kind": kind, "pos": pos, "sc": sc, "ang": ang, "age": 0.0})
